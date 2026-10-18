@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigError, loadConfig, normalizeFingerprint } from '../server/config.ts';
+
+const FP = 'AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA';
+const FP2 = 'BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB';
+
+const env = {
+  PVE_INSTANCES: 'homelab',
+  PVE_HOMELAB_LABEL: 'PVE-Homelab',
+  PVE_HOMELAB_ENDPOINTS: 'https://192.0.2.2:8006,https://192.0.2.3:8006',
+  PVE_HOMELAB_FINGERPRINTS: `${FP},${FP2.toLowerCase().replace(/:/g, '')}`,
+  PVE_HOMELAB_TOKEN_ID: 'monitor@pve!backup-monitor',
+  PVE_HOMELAB_TOKEN_SECRET: '00000000-0000-0000-0000-000000000000',
+  PBS_INSTANCES: 'main',
+  PBS_MAIN_LABEL: 'pbs',
+  PBS_MAIN_ENDPOINT: 'https://192.0.2.5:8007',
+  PBS_MAIN_TOKEN_ID: 'monitor@pbs!backup-monitor',
+  PBS_MAIN_TOKEN_SECRET: 'abc',
+  STALE_OVERRIDES: '101=168, 112:48',
+  TRUSTED_PROXIES: '192.0.2.252',
+};
+
+describe('config', () => {
+  it('parses a complete setup', () => {
+    const c = loadConfig(env);
+    expect(c.pve[0]!.endpoints).toEqual([
+      { url: 'https://192.0.2.2:8006', fingerprint: FP },
+      { url: 'https://192.0.2.3:8006', fingerprint: FP2 },
+    ]);
+    expect(c.pve[0]!.authHeader).toBe('PVEAPIToken=monitor@pve!backup-monitor=00000000-0000-0000-0000-000000000000');
+    expect(c.pbs[0]!.authHeader).toBe('PBSAPIToken=monitor@pbs!backup-monitor:abc');
+    expect(c.pbs[0]!.endpoint).toEqual({ url: 'https://192.0.2.5:8007' });
+    expect([...c.staleOverrides]).toEqual([
+      [101, 168],
+      [112, 48],
+    ]);
+    expect(c.staleHours).toBe(26);
+    expect(c.trustedProxies).toEqual(['192.0.2.252']);
+    expect(c.scheduleTimeZone).toBe('Europe/Berlin');
+  });
+
+  it.each([
+    [{ PVE_HOMELAB_ENDPOINTS: 'http://192.0.2.2:8006' }, 'https'],
+    [{ PVE_HOMELAB_FINGERPRINTS: FP }, 'Fingerprints für 2 Endpunkte'],
+    [{ PVE_HOMELAB_TOKEN_SECRET: '' }, 'PVE_HOMELAB_TOKEN_SECRET fehlt'],
+    [{ PBS_MAIN_TOKEN_ID: 'monitor@pbs' }, 'user@realm!tokenname'],
+    [{ STALE_OVERRIDES: '101' }, 'STALE_OVERRIDES'],
+    [{ DISPLAY_TZ: 'Mars/Olympus' }, 'Zeitzone'],
+    [{ PVE_INSTANCES: 'Home Lab' }, 'Instanz-ID'],
+  ])('rejects %o', (patch, message) => {
+    expect(() => loadConfig({ ...env, ...patch })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...env, ...patch })).toThrow(message);
+  });
+
+  it('needs at least one instance outside mock mode', () => {
+    expect(() => loadConfig({})).toThrow('Weder PVE_INSTANCES noch PBS_INSTANCES');
+    expect(loadConfig({ MOCK: '1' }).mock).toBe(true);
+  });
+
+  it('normalizes fingerprints', () => {
+    expect(normalizeFingerprint(FP.toLowerCase())).toBe(FP);
+    expect(() => normalizeFingerprint('AA:BB')).toThrow(ConfigError);
+  });
+});

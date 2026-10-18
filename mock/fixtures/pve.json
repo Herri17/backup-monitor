@@ -1,0 +1,973 @@
+{
+ "capturedAt": 1792339200,
+ "version": {
+  "version": "9.2.18",
+  "release": "9.2"
+ },
+ "nodes": [
+  {
+   "node": "pve",
+   "status": "online"
+  },
+  {
+   "node": "pve1",
+   "status": "online"
+  }
+ ],
+ "resources": [
+  {
+   "vmid": 100,
+   "name": "proxy-extern",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": " "
+  },
+  {
+   "vmid": 101,
+   "name": "smarthome",
+   "type": "qemu",
+   "node": "pve",
+   "status": "running",
+   "template": 0,
+   "tags": " "
+  },
+  {
+   "vmid": 102,
+   "name": "photos-vm",
+   "type": "qemu",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": "nas-storage"
+  },
+  {
+   "vmid": 103,
+   "name": "photos-proxy",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": " "
+  },
+  {
+   "vmid": 104,
+   "name": "recipes",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": " "
+  },
+  {
+   "vmid": 105,
+   "name": "inventory",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0
+  },
+  {
+   "vmid": 106,
+   "name": "downloads",
+   "type": "qemu",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": "nas-storage"
+  },
+  {
+   "vmid": 107,
+   "name": "ids",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0
+  },
+  {
+   "vmid": 108,
+   "name": "metrics",
+   "type": "lxc",
+   "node": "pve",
+   "status": "running",
+   "template": 0,
+   "tags": "monitoring"
+  },
+  {
+   "vmid": 109,
+   "name": "proxy-intern",
+   "type": "lxc",
+   "node": "pve",
+   "status": "running",
+   "template": 0,
+   "tags": "nginx"
+  },
+  {
+   "vmid": 110,
+   "name": "media",
+   "type": "qemu",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": "nas-storage"
+  },
+  {
+   "vmid": 111,
+   "name": "ci-runner",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": " "
+  },
+  {
+   "vmid": 112,
+   "name": "ebooks",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": "books;community-script;media"
+  },
+  {
+   "vmid": 113,
+   "name": "documents",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": "documents"
+  },
+  {
+   "vmid": 114,
+   "name": "sso",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0
+  },
+  {
+   "vmid": 115,
+   "name": "solar",
+   "type": "lxc",
+   "node": "pve1",
+   "status": "running",
+   "template": 0
+  },
+  {
+   "vmid": 200,
+   "name": "PBS",
+   "type": "qemu",
+   "node": "pve1",
+   "status": "running",
+   "template": 0,
+   "tags": "nas-storage"
+  }
+ ],
+ "backupJobs": [
+  {
+   "all": 1,
+   "comment": "Tägliches Backup - Local only",
+   "enabled": 1,
+   "exclude": "101,113,114,200,105,106,110",
+   "fleecing": {
+    "enabled": 0
+   },
+   "id": "backup-ce5da311-f408",
+   "mode": "snapshot",
+   "next-run": 1792368000,
+   "notes-template": "daily - {{guestname}}",
+   "notification-mode": "notification-system",
+   "schedule": "02:00",
+   "storage": "PBS-local",
+   "type": "vzdump"
+  },
+  {
+   "comment": "Tägliches Backup - Offsite",
+   "enabled": 1,
+   "fleecing": {
+    "enabled": 0
+   },
+   "id": "backup-ae5a815c-fc56",
+   "mode": "snapshot",
+   "next-run": 1792366200,
+   "notes-template": "{{guestname}}",
+   "notification-mode": "notification-system",
+   "schedule": "01:30",
+   "storage": "PBS-offsite",
+   "type": "vzdump",
+   "vmid": "113,114,105,106,110"
+  }
+ ],
+ "storages": [
+  {
+   "content": "backup",
+   "datastore": "ds-offsite",
+   "fingerprint": "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00",
+   "prune-backups": "keep-all=1",
+   "server": "192.0.2.5",
+   "shared": 1,
+   "storage": "PBS-offsite",
+   "type": "pbs"
+  },
+  {
+   "content": "backup",
+   "datastore": "ds-local",
+   "fingerprint": "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00",
+   "prune-backups": "keep-all=1",
+   "server": "192.0.2.5",
+   "shared": 1,
+   "storage": "PBS-local",
+   "type": "pbs"
+  },
+  {
+   "content": "images,rootdir",
+   "storage": "local-lvm",
+   "type": "lvmthin"
+  },
+  {
+   "content": "images",
+   "prune-backups": "keep-all=1",
+   "server": "192.0.2.10",
+   "shared": 1,
+   "storage": "nas-media",
+   "type": "nfs"
+  },
+  {
+   "content": "iso,rootdir,images,vztmpl",
+   "prune-backups": "keep-all=1",
+   "server": "192.0.2.10",
+   "shared": 1,
+   "storage": "nas",
+   "type": "nfs"
+  },
+  {
+   "content": "iso,backup,vztmpl",
+   "storage": "local",
+   "type": "dir"
+  }
+ ],
+ "tasks": [
+  {
+   "endtime": 1792281685,
+   "id": "",
+   "node": "pve",
+   "pid": 1593515,
+   "pstart": 153559841,
+   "starttime": 1792281605,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:001850AB:09272321:6AD40C05:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792195271,
+   "id": "",
+   "node": "pve",
+   "pid": 1028771,
+   "pstart": 144919382,
+   "starttime": 1792195200,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:000FB2A3:08A34B56:6AD2BA80:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792108869,
+   "id": "",
+   "node": "pve",
+   "pid": 461978,
+   "pstart": 136279975,
+   "starttime": 1792108806,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:00070C9A:081F77A7:6AD16906:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792022499,
+   "id": "",
+   "node": "pve",
+   "pid": 4088755,
+   "pstart": 127639625,
+   "starttime": 1792022403,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:003E63B3:079BA049:6AD01783:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791936073,
+   "id": "",
+   "node": "pve",
+   "pid": 3521050,
+   "pstart": 119000311,
+   "starttime": 1791936010,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:0035BA1A:0717CCF7:6ACEC60A:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791849668,
+   "id": "",
+   "node": "pve",
+   "pid": 2949615,
+   "pstart": 110359614,
+   "starttime": 1791849603,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:002D01EF:0693F43E:6ACD7483:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791763274,
+   "id": "",
+   "node": "pve",
+   "pid": 2384126,
+   "pstart": 101719617,
+   "starttime": 1791763203,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:002460FE:06101E41:6ACC2303:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791676908,
+   "id": "",
+   "node": "pve",
+   "pid": 1816816,
+   "pstart": 93080036,
+   "starttime": 1791676807,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:001BB8F0:058C49E4:6ACAD187:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791588675,
+   "id": "",
+   "node": "pve",
+   "pid": 1224147,
+   "pstart": 84259402,
+   "starttime": 1791588600,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:0012ADD3:0505B24A:6AC978F8:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791502292,
+   "id": "",
+   "node": "pve",
+   "pid": 671838,
+   "pstart": 75619910,
+   "starttime": 1791502205,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:000A405E:0481DE46:6AC8277D:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791415890,
+   "id": "",
+   "node": "pve",
+   "pid": 78331,
+   "pstart": 66979458,
+   "starttime": 1791415801,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:000131FB:03FE0682:6AC6D5F9:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791329477,
+   "id": "",
+   "node": "pve",
+   "pid": 3721159,
+   "pstart": 58340024,
+   "starttime": 1791329407,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:0038C7C7:037A32B8:6AC5847F:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791243114,
+   "id": "",
+   "node": "pve",
+   "pid": 3169987,
+   "pstart": 49699370,
+   "starttime": 1791243000,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:00305EC3:02F65A2A:6AC432F8:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791156681,
+   "id": "",
+   "node": "pve",
+   "pid": 2619349,
+   "pstart": 41060028,
+   "starttime": 1791156607,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:0027F7D5:027286BC:6AC2E17F:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791070278,
+   "id": "",
+   "node": "pve",
+   "pid": 2067779,
+   "pstart": 32419582,
+   "starttime": 1791070202,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:001F8D43:01EEAEFE:6AC18FFA:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790983886,
+   "id": "",
+   "node": "pve",
+   "pid": 1516332,
+   "pstart": 23779746,
+   "starttime": 1790983804,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:0017232C:016AD9A2:6AC03E7C:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790897474,
+   "id": "",
+   "node": "pve",
+   "pid": 965237,
+   "pstart": 15139661,
+   "starttime": 1790897403,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:000EBA75:00E7034D:6ABEECFB:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790811081,
+   "id": "",
+   "node": "pve",
+   "pid": 415385,
+   "pstart": 6499536,
+   "starttime": 1790811002,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:00065699:00632CD0:6ABD9B7A:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790724680,
+   "id": "",
+   "node": "pve",
+   "pid": 1206327,
+   "pstart": 649565020,
+   "starttime": 1790724601,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:00126837:26B7935C:6ABC49F9:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790638214,
+   "id": "",
+   "node": "pve",
+   "pid": 699479,
+   "pstart": 640925884,
+   "starttime": 1790638209,
+   "status": "could not activate storage 'PBS-offsite': PBS-offsite: error fetching datastores - 500 Can't connect to 192.0.2.5:8007 (Connection refused)",
+   "type": "vzdump",
+   "upid": "UPID:pve:000AAC57:2633C0BC:6ABAF881:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790551900,
+   "id": "",
+   "node": "pve",
+   "pid": 167605,
+   "pstart": 632285148,
+   "starttime": 1790551802,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:00028EB5:25AFE7DC:6AB9A6FA:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790465508,
+   "id": "",
+   "node": "pve",
+   "pid": 3810754,
+   "pstart": 623645696,
+   "starttime": 1790465407,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:003A25C2:252C1400:6AB8557F:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790379015,
+   "id": "",
+   "node": "pve",
+   "pid": 3260261,
+   "pstart": 615005139,
+   "starttime": 1790379002,
+   "status": "job errors",
+   "type": "vzdump",
+   "upid": "UPID:pve:0031BF65:24A83BD3:6AB703FA:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790292683,
+   "id": "",
+   "node": "pve",
+   "pid": 2709567,
+   "pstart": 606365031,
+   "starttime": 1790292601,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:0029583F:24246567:6AB5B279:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790206310,
+   "id": "",
+   "node": "pve",
+   "pid": 2158939,
+   "pstart": 597725404,
+   "starttime": 1790206204,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:0020F15B:23A090DC:6AB460FC:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790141428,
+   "id": "",
+   "node": "pve",
+   "pid": 1745453,
+   "pstart": 591239643,
+   "starttime": 1790141347,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:001AA22D:233D99DB:6AB363A3:vzdump::admin@pve:",
+   "user": "admin@pve"
+  },
+  {
+   "endtime": 1790119804,
+   "id": "",
+   "node": "pve",
+   "pid": 1618996,
+   "pstart": 589085320,
+   "starttime": 1790119804,
+   "status": "could not activate storage 'PBS-offsite': storage 'PBS-offsite' does not exist could not get storage information for 'PBS-offsite': storage 'PBS-offsite' does not exist",
+   "type": "vzdump",
+   "upid": "UPID:pve:0018B434:231CBA88:6AB30F7C:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790033499,
+   "id": "",
+   "node": "pve",
+   "pid": 1075362,
+   "pstart": 580445775,
+   "starttime": 1790033408,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:001068A2:2298E64F:6AB1BE00:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1789947069,
+   "id": "",
+   "node": "pve",
+   "pid": 525842,
+   "pstart": 571805180,
+   "starttime": 1789947002,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:00080612:22150DFC:6AB06C7A:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1789860678,
+   "id": "",
+   "node": "pve",
+   "pid": 4170797,
+   "pstart": 563165679,
+   "starttime": 1789860607,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve:003FA42D:219139EF:6AAF1AFF:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792281693,
+   "id": "",
+   "node": "pve1",
+   "pid": 424777,
+   "pstart": 625261162,
+   "starttime": 1792281601,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00067B49:2544BA6A:6AD40C01:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792279893,
+   "id": "",
+   "node": "pve1",
+   "pid": 385159,
+   "pstart": 625081217,
+   "starttime": 1792279801,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0005E087:2541FB81:6AD404F9:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792195282,
+   "id": "",
+   "node": "pve1",
+   "pid": 2734406,
+   "pstart": 616621326,
+   "starttime": 1792195202,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0029B946:24C0E50E:6AD2BA82:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792193482,
+   "id": "",
+   "node": "pve1",
+   "pid": 2694779,
+   "pstart": 616441284,
+   "starttime": 1792193402,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00291E7B:24BE25C4:6AD2B37A:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792108881,
+   "id": "",
+   "node": "pve1",
+   "pid": 849144,
+   "pstart": 607981111,
+   "starttime": 1792108800,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:000CF4F8:243D0E37:6AD16900:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792108191,
+   "id": "",
+   "node": "pve1",
+   "pid": 809406,
+   "pstart": 607801065,
+   "starttime": 1792107000,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:000C59BE:243A4EE9:6AD161F8:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792022931,
+   "id": "",
+   "node": "pve1",
+   "pid": 3157836,
+   "pstart": 599341374,
+   "starttime": 1792022403,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00302F4C:23B9393E:6AD01783:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1792020661,
+   "id": "",
+   "node": "pve1",
+   "pid": 3118205,
+   "pstart": 599161330,
+   "starttime": 1792020603,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:002F947D:23B679F2:6AD0107B:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791979672,
+   "id": "102",
+   "node": "pve1",
+   "pid": 2218991,
+   "pstart": 595049255,
+   "starttime": 1791979482,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0021DBEF:2377BB27:6ACF6FDA:vzdump:102:root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791936959,
+   "id": "",
+   "node": "pve1",
+   "pid": 1266914,
+   "pstart": 590701114,
+   "starttime": 1791936000,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:001354E2:2335623A:6ACEC600:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791934269,
+   "id": "",
+   "node": "pve1",
+   "pid": 1227492,
+   "pstart": 590521072,
+   "starttime": 1791934200,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0012BAE4:2332A2F0:6ACEBEF8:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791849708,
+   "id": "",
+   "node": "pve1",
+   "pid": 3558895,
+   "pstart": 582061090,
+   "starttime": 1791849600,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00364DEF:22B18C22:6ACD7480:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791847878,
+   "id": "",
+   "node": "pve1",
+   "pid": 3519501,
+   "pstart": 581881447,
+   "starttime": 1791847804,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0035B40D:22AECE67:6ACD6D7C:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791763307,
+   "id": "",
+   "node": "pve1",
+   "pid": 1674234,
+   "pstart": 573421140,
+   "starttime": 1791763201,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00198BFA:222DB654:6ACC2301:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791761497,
+   "id": "",
+   "node": "pve1",
+   "pid": 1634818,
+   "pstart": 573241175,
+   "starttime": 1791761401,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0018F202:222AF757:6ACC1BF9:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791705982,
+   "id": "100",
+   "node": "pve1",
+   "pid": 416692,
+   "pstart": 567697600,
+   "starttime": 1791705965,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00065BB4:21D660C0:6ACB436D:vzdump:100:root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791678633,
+   "id": "",
+   "node": "pve1",
+   "pid": 4004560,
+   "pstart": 564781252,
+   "starttime": 1791676802,
+   "status": "job errors",
+   "type": "vzdump",
+   "upid": "UPID:pve1:003D1AD0:21A9E0C4:6ACAD182:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791675063,
+   "id": "",
+   "node": "pve1",
+   "pid": 3966929,
+   "pstart": 564601208,
+   "starttime": 1791675001,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:003C87D1:21A72178:6ACACA79:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791588773,
+   "id": "",
+   "node": "pve1",
+   "pid": 2212436,
+   "pstart": 555961179,
+   "starttime": 1791588601,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0021C254:21234B5B:6AC978F9:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791521017,
+   "id": "110",
+   "node": "pve1",
+   "pid": 810688,
+   "pstart": 549200974,
+   "starttime": 1791520999,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:000C5EC0:20BC244E:6AC870E7:vzdump:110:root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791502390,
+   "id": "",
+   "node": "pve1",
+   "pid": 420353,
+   "pstart": 547321272,
+   "starttime": 1791502202,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00066A01:209F75B8:6AC8277A:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791416050,
+   "id": "",
+   "node": "pve1",
+   "pid": 2810259,
+   "pstart": 538681065,
+   "starttime": 1791415800,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:002AE193:201B9EE9:6AC6D5F8:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791329537,
+   "id": "",
+   "node": "pve1",
+   "pid": 1018353,
+   "pstart": 530041046,
+   "starttime": 1791329400,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:000F89F1:1F97C8D6:6AC58478:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791243215,
+   "id": "",
+   "node": "pve1",
+   "pid": 3422079,
+   "pstart": 521401411,
+   "starttime": 1791243003,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0034377F:1F13F443:6AC432FB:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791156733,
+   "id": "",
+   "node": "pve1",
+   "pid": 1631523,
+   "pstart": 512761156,
+   "starttime": 1791156601,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0018E523:1E901D44:6AC2E179:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1791070331,
+   "id": "",
+   "node": "pve1",
+   "pid": 4034690,
+   "pstart": 504121160,
+   "starttime": 1791070201,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:003D9082:1E0C4748:6AC18FF9:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790983939,
+   "id": "",
+   "node": "pve1",
+   "pid": 2240815,
+   "pstart": 495481266,
+   "starttime": 1790983802,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0022312F:1D8871B2:6AC03E7A:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790897526,
+   "id": "",
+   "node": "pve1",
+   "pid": 449946,
+   "pstart": 486841109,
+   "starttime": 1790897400,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:0006DD9A:1D049B15:6ABEECF8:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790811313,
+   "id": "",
+   "node": "pve1",
+   "pid": 2853410,
+   "pstart": 478201188,
+   "starttime": 1790811001,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:002B8A22:1C80C564:6ABD9B79:vzdump::root@pam:",
+   "user": "root@pam"
+  },
+  {
+   "endtime": 1790724856,
+   "id": "",
+   "node": "pve1",
+   "pid": 1074247,
+   "pstart": 469561127,
+   "starttime": 1790724601,
+   "status": "OK",
+   "type": "vzdump",
+   "upid": "UPID:pve1:00106447:1BFCEF27:6ABC49F9:vzdump::root@pam:",
+   "user": "root@pam"
+  }
+ ]
+}

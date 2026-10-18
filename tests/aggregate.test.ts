@@ -1,0 +1,224 @@
+// Aggregation on the real captured structures (via the mock sources) and on
+// small hand-built cases.
+
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { PbsTask, PveBackupJob, PveTask } from '../server/clients/types.ts';
+import { Collector } from '../server/collect/collector.ts';
+import { emptyPbs, emptyPve } from '../server/collect/raw.ts';
+import { loadConfig } from '../server/config.ts';
+import { aggregate, groupFilterMatches, matchVzdumpJob, type Model } from '../server/domain/aggregate.ts';
+import { parseVzdumpLog } from '../server/domain/logparse.ts';
+import { createMockSources } from '../server/mock/mock.ts';
+
+const TZ = 'Europe/Berlin';
+const NOW = 1792339200 + 3600; // 2026-10-18 19:00 CEST, one hour after the capture
+const opts = { now: NOW, scheduleTimeZone: TZ, staleHours: 26, staleOverrides: new Map<number, number>() };
+
+describe('aggregation of the captured homelab data', () => {
+  let model: Model;
+  beforeAll(async () => {
+    const config = loadConfig({ MOCK: '1', HISTORY_DAYS: '60' });
+    const clock = () => NOW;
+    const { pve, pbs } = createMockSources(clock);
+    const collector = new Collector(config, pve, pbs, clock);
+    await collector.run('config');
+    await collector.run('tasks');
+    // the backlog parses 6 logs per cycle; run until all are in
+    for (let i = 0; i < 12; i++) await collector.run('tasks');
+    await collector.run('snapshots');
+    await collector.run('fast');
+    collector.stop();
+    model = aggregate(
+      pve.map((p) => p.raw),
+      pbs.map((p) => p.raw),
+      opts,
+    );
+  }, 60_000);
+
+  it('builds all jobs of PVE and PBS', () => {
+    const byKind = Object.groupBy(model.jobs, (j) => j.kind);
+    expect(byKind.backup?.map((j) => j.label).sort()).toEqual(['Tägliches Backup - Local only', 'Tägliches Backup - Offsite']);
+    expect(byKind.gc).toHaveLength(3);
+    expect(byKind.prune).toHaveLength(3);
+    expect(byKind.verify).toHaveLength(4);
+    expect(byKind.sync).toHaveLength(1);
+  });
+
+  it('a cluster backup job run consists of one task per node', () => {
+    const local = model.jobs.find((j) => j.label === 'Tägliches Backup - Local only')!;
+    expect(local.lastRun?.tasks.map((t) => t.node).sort()).toEqual(['pve', 'pve1']);
+    expect(local.lastRun?.state).toBe('error');
+    expect(local.nextRunSource).toBe('api');
+    const failed = local.lastRun!.tasks.flatMap((t) => t.guests ?? []).find((g) => g.state === 'error');
+    expect(failed?.vmid).toBe(107);
+  });
+
+  it('assigns every scheduled vzdump task to its job, manual backups to none', () => {
+    const vzdump = model.tasks.filter((t) => t.kind === 'backup');
+    expect(vzdump.length).toBeGreaterThan(40);
+    const wall = (t: number) => new Date(t * 1000).toLocaleTimeString('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+    const scheduled = vzdump.filter((t) => ['01:30', '02:00'].includes(wall(t.start)));
+    expect(scheduled.filter((t) => !t.jobKey)).toEqual([]);
+    // the captured history contains manual backups, e.g. CT 100 on 2026-10-11 10:06
+    const manual = vzdump.filter((t) => !t.jobKey);
+    expect(manual.length).toBeGreaterThan(0);
+    expect(manual.every((t) => !['01:30', '02:00'].includes(wall(t.start)))).toBe(true);
+  });
+
+  it('PBS jobs map their tasks, including prune jobs that only carry the datastore', () => {
+    for (const j of model.jobs.filter((j) => j.source === 'pbs' && j.id !== 'verify-remote')) {
+      expect(j.lastRun, j.key).toBeDefined();
+      expect(j.lastRun!.tasks[0]!.upid, j.key).toMatch(/^UPID:/);
+    }
+    expect(model.jobs.find((j) => j.id === 'verify-remote')?.lastRun).toBeUndefined();
+    expect(model.jobs.find((j) => j.id === 'verify-offsite-neu')?.lastRun?.state).toBe('warning');
+  });
+
+  it('shows the running sync with progress', () => {
+    const sync = model.jobs.find((j) => j.kind === 'sync')!;
+    expect(sync.target).toBe('ds-offsite → ds-remote');
+    expect(sync.current?.state).toBe('running');
+    expect(sync.current?.progress?.fraction).toBeGreaterThan(0);
+    expect(model.running.map((t) => t.type)).toEqual(['syncjob']);
+  });
+
+  it('guest health', () => {
+    const health = Object.fromEntries(model.guests.map((g) => [g.vmid, g.health]));
+    expect(health[101]).toBe('unscheduled'); // Home Assistant: own backup
+    expect(health[200]).toBe('unscheduled'); // PBS itself
+    expect(health[112]).toBe('stale');
+    expect(health[113]).toBe('ok');
+    const ct107 = model.guests.find((g) => g.vmid === 107)!;
+    expect(ct107.issues.join(' ')).toContain('fehlgeschlagen');
+  });
+
+  it('locations and copies via sync', () => {
+    const ct113 = model.guests.find((g) => g.vmid === 113)!;
+    expect(ct113.locations.map((l) => l.datastore).sort()).toEqual(['ds-local', 'ds-offsite', 'ds-remote']);
+    const offsite = model.snapshotsByGroup.get('ct/113')!.filter((s) => s.location.datastore === 'ds-offsite');
+    expect(offsite.every((s) => s.syncedBy.includes('sync-remote'))).toBe(true);
+    expect(offsite.some((s) => s.copies.some((c) => c.datastore === 'ds-remote'))).toBe(true);
+    const local = model.snapshotsByGroup.get('ct/100')!;
+    expect(local.every((s) => s.syncedBy.length === 0)).toBe(true);
+    expect(local.every((s) => s.encrypted)).toBe(true);
+  });
+
+  it('orphans: groups whose VMID no longer exists', () => {
+    expect(model.orphans.map((o) => `${o.type}/${o.id}`)).toEqual(['vm/116']);
+    expect(model.orphans[0]!.count).toBe(3);
+  });
+
+  it('datastore usage ignores estimated-full dates in the past', () => {
+    const local = model.datastores.find((d) => d.store === 'ds-local')!;
+    expect(local.estimatedFull).toBeUndefined();
+    expect(local.used).toBeGreaterThan(0);
+  });
+});
+
+describe('edge cases', () => {
+  const job = (id: string, p: Partial<PveBackupJob>): PveBackupJob => ({ id, type: 'vzdump', enabled: 1, ...p });
+  const task = (p: Partial<PveTask>): PveTask => ({
+    upid: `UPID:pve:0:0:${Math.random()}:vzdump::root@pam:`,
+    node: 'pve',
+    type: 'vzdump',
+    user: 'root@pam',
+    starttime: Date.UTC(2026, 9, 18, 0, 0, 1) / 1000, // 02:00:01 CEST
+    endtime: Date.UTC(2026, 9, 18, 0, 5) / 1000,
+    status: 'OK',
+    ...p,
+  });
+
+  it('matches by log command, then by schedule time', () => {
+    const jobs = [job('a', { schedule: '02:00', storage: 'S1', all: 1 }), job('b', { schedule: '02:00', storage: 'S2', vmid: '100' })];
+    const summary = parseVzdumpLog(['INFO: starting new backup job: vzdump 100 --storage S2']);
+    expect(matchVzdumpJob(task({}), summary, jobs, TZ)?.id).toBe('b');
+    // without log two jobs at the same time are ambiguous
+    expect(matchVzdumpJob(task({}), undefined, jobs, TZ)).toBeUndefined();
+    // a single job at that time is enough
+    expect(matchVzdumpJob(task({}), undefined, [jobs[0]!], TZ)?.id).toBe('a');
+    // manual backup of one guest
+    expect(matchVzdumpJob(task({ id: '100' }), undefined, jobs, TZ)).toBeUndefined();
+  });
+
+  it('guests in no job and jobs with a node restriction', () => {
+    const pve = emptyPve('c', 'c');
+    pve.guests = [
+      { vmid: 100, type: 'lxc', node: 'pve', status: 'running', name: 'a' },
+      { vmid: 101, type: 'qemu', node: 'pve1', status: 'running', name: 'b' },
+    ];
+    pve.jobs = [job('n', { schedule: '02:00', storage: 'S', all: 1, node: 'pve' })];
+    pve.storages = [{ storage: 'S', type: 'dir' }];
+    pve.tasks.set('t', task({ upid: 't' }));
+    const m = aggregate([pve], [], opts);
+    expect(m.guests.map((g) => [g.vmid, g.health])).toEqual([
+      [100, 'none'],
+      [101, 'unscheduled'],
+    ]);
+    expect(m.guests[0]!.issues[0]).toContain('kein PBS');
+    // no PBS configured → no orphans, no crash
+    expect(m.orphans).toEqual([]);
+  });
+
+  it('no orphans while the PVE guest list is missing', () => {
+    const pve = emptyPve('c', 'c'); // guests undefined: PVE not reachable yet
+    const pbs = emptyPbs('p', 'p', '10.0.0.1');
+    pbs.snapshots.set('ds', [{ ns: '', snapshots: [{ 'backup-type': 'vm', 'backup-id': '999', 'backup-time': 1 }] }]);
+    expect(aggregate([pve], [pbs], opts).orphans).toEqual([]);
+  });
+
+  it('staleness threshold per guest, 0 disables it', () => {
+    const pve = emptyPve('c', 'c');
+    pve.guests = [
+      { vmid: 100, type: 'lxc', node: 'pve', status: 'running' },
+      { vmid: 101, type: 'lxc', node: 'pve', status: 'running' },
+    ];
+    pve.jobs = [job('j', { schedule: '02:00', storage: 'S', all: 1 })];
+    const pbs = emptyPbs('p', 'p', '10.0.0.1');
+    const old = NOW - 3 * 86400;
+    pbs.snapshots.set('ds', [
+      {
+        ns: '',
+        snapshots: [
+          { 'backup-type': 'ct', 'backup-id': '100', 'backup-time': old },
+          { 'backup-type': 'ct', 'backup-id': '101', 'backup-time': old },
+        ],
+      },
+    ]);
+    const m = aggregate([pve], [pbs], { ...opts, staleOverrides: new Map([[101, 0]]) });
+    expect(m.guests.map((g) => g.health)).toEqual(['stale', 'ok']);
+  });
+
+  it('prune tasks with several prune jobs on one store are only matched by UPID', () => {
+    const pbs = emptyPbs('p', 'p', '10.0.0.1');
+    const t = (upid: string, start: number): PbsTask => ({
+      upid,
+      node: 'localhost',
+      worker_type: 'prunejob',
+      worker_id: 'ds',
+      user: 'root@pam',
+      starttime: start,
+      endtime: start + 5,
+      status: 'OK',
+    });
+    pbs.tasks.set('u1', t('u1', 100));
+    pbs.tasks.set('u2', t('u2', 5000));
+    pbs.prune = [
+      { id: 'a', store: 'ds', schedule: 'daily', 'last-run-upid': 'u1' },
+      { id: 'b', store: 'ds', schedule: 'daily', 'last-run-upid': 'u2' },
+    ];
+    const m = aggregate([], [pbs], opts);
+    expect(m.jobs.find((j) => j.id === 'a')?.lastRun?.tasks[0]?.upid).toBe('u1');
+    expect(m.jobs.find((j) => j.id === 'b')?.lastRun?.tasks[0]?.upid).toBe('u2');
+    expect(m.jobs.find((j) => j.id === 'a')?.nextRunSource).toBe('computed');
+  });
+
+  it('group filters', () => {
+    expect(groupFilterMatches(undefined, 'ct', '100')).toBe(true);
+    expect(groupFilterMatches(['type:ct'], 'ct', '100')).toBe(true);
+    expect(groupFilterMatches(['type:vm'], 'ct', '100')).toBe(false);
+    expect(groupFilterMatches(['group:ct/113', 'group:ct/114'], 'ct', '114')).toBe(true);
+    expect(groupFilterMatches(['regex:^ct/1[01]'], 'ct', '105')).toBe(true);
+    expect(groupFilterMatches(['type:ct', 'exclude:group:ct/105'], 'ct', '105')).toBe(false);
+    expect(groupFilterMatches(['exclude:type:vm'], 'ct', '105')).toBe(true);
+  });
+});

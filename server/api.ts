@@ -1,0 +1,201 @@
+// HTTP layer: read-only JSON API plus the static frontend.
+
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { Hono, type Context } from 'hono';
+import { etag } from 'hono/etag';
+import { JOB_KINDS, type JobKind, type RunState } from '../shared/types.ts';
+import type { Config } from './config.ts';
+import { log } from './log.ts';
+import { LookupError, type Service } from './service.ts';
+
+const STATES: RunState[] = ['running', 'ok', 'warning', 'error', 'unknown'];
+
+function normalizeIp(ip: string | undefined): string {
+  if (!ip) return '';
+  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+}
+
+const isLoopback = (ip: string) => ip === '127.0.0.1' || ip === '::1';
+
+function csv<T extends string>(value: string | undefined, allowed: readonly T[]): T[] | undefined {
+  if (!value) return undefined;
+  const list = value.split(',').filter((v): v is T => (allowed as readonly string[]).includes(v));
+  return list.length ? list : undefined;
+}
+
+function int(value: string | undefined, fallback: number, min: number, max: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+export function createApp(config: Config, service: Service, staticDir: string): Hono {
+  const app = new Hono();
+
+  if (config.trustedProxies.length === 0 && !config.mock) {
+    log.warn('TRUSTED_PROXIES ist leer: jede Quell-IP darf zugreifen. Für den Betrieb hinter authentik setzen.');
+  }
+
+  // Only the reverse proxy (behind authentik) and loopback may talk to us,
+  // otherwise authentik could be bypassed via http://<ct-ip>:8080.
+  app.use('*', async (c, next) => {
+    if (c.req.path === '/api/health') return next();
+    if (config.trustedProxies.length === 0) return next();
+    const ip = normalizeIp(getConnInfo(c).remote.address);
+    if (isLoopback(ip) || config.trustedProxies.includes(ip)) return next();
+    log.debug('Zugriff abgewiesen', { ip, path: c.req.path });
+    return c.text('Zugriff nur über den Reverse Proxy.', 403);
+  });
+
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('X-Frame-Options', 'DENY');
+    c.header(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    );
+  });
+
+  app.use('/api/*', etag());
+  app.use('/api/*', async (c, next) => {
+    await next();
+    c.header('Cache-Control', 'no-cache');
+  });
+
+  const user = (c: Context) => c.req.header('x-authentik-username') ?? undefined;
+
+  const handle = async <T>(c: Context, fn: () => T | Promise<T>) => {
+    try {
+      return c.json(await fn());
+    } catch (e) {
+      if (e instanceof LookupError) return c.json({ error: e.message }, e.status);
+      log.error('API-Fehler', { path: c.req.path, error: e instanceof Error ? e.message : String(e) });
+      return c.json({ error: 'Interner Fehler' }, 500);
+    }
+  };
+
+  app.get('/api/health', (c) => c.json({ ok: true }));
+
+  app.get('/api/status', (c) => handle(c, () => service.status(user(c))));
+
+  app.get('/api/jobs', (c) =>
+    handle(c, () => {
+      const m = service.model();
+      return { generatedAt: m.generatedAt, jobs: m.jobs, running: m.running, datastores: m.datastores };
+    }),
+  );
+
+  app.get('/api/tasks', (c) =>
+    handle(c, () => {
+      const m = service.model();
+      const q = c.req.query();
+      const kinds = csv<JobKind>(q.kind, JOB_KINDS);
+      const states = csv<RunState>(q.state, STATES);
+      const from = q.from ? Number(q.from) : undefined;
+      const to = q.to ? Number(q.to) : undefined;
+      const text = q.q?.trim().toLowerCase();
+      const filtered = m.tasks.filter(
+        (t) =>
+          (!kinds || kinds.includes(t.kind)) &&
+          (!states || states.includes(t.state)) &&
+          (from === undefined || t.start >= from) &&
+          (to === undefined || t.start <= to) &&
+          (!q.job || t.jobKey === q.job) &&
+          (!q.instance || t.instance === q.instance) &&
+          (!text ||
+            [t.workerId, t.node, t.statusText, t.type, t.jobKey ?? '', ...(t.guests ?? []).map((g) => String(g.vmid))]
+              .join(' ')
+              .toLowerCase()
+              .includes(text)),
+      );
+      const offset = int(q.offset, 0, 0, 1_000_000);
+      const limit = int(q.limit, 500, 1, 5000);
+      const oldest = m.tasks.length ? m.tasks[m.tasks.length - 1]!.start : undefined;
+      return {
+        generatedAt: m.generatedAt,
+        tasks: filtered.slice(offset, offset + limit),
+        total: filtered.length,
+        ...(oldest !== undefined ? { oldest } : {}),
+      };
+    }),
+  );
+
+  app.get('/api/log', (c) =>
+    handle(c, () => {
+      const { source, instance, upid } = c.req.query();
+      if ((source !== 'pve' && source !== 'pbs') || !instance || !upid?.startsWith('UPID:') || upid.length > 400) {
+        throw new LookupError('Ungültige Anfrage', 400);
+      }
+      return service.taskLog(source, instance, upid, int(c.req.query('tail'), 300, 10, 5000));
+    }),
+  );
+
+  app.get('/api/guests', (c) =>
+    handle(c, () => {
+      const m = service.model();
+      return { generatedAt: m.generatedAt, guests: m.guests };
+    }),
+  );
+
+  app.get('/api/guests/:instance/:vmid/snapshots', (c) =>
+    handle(c, () => {
+      const m = service.model();
+      const vmid = Number(c.req.param('vmid'));
+      const guest = m.guests.find((g) => g.instance === c.req.param('instance') && g.vmid === vmid);
+      if (!guest) throw new LookupError('Unbekannter Gast', 404);
+      const type = guest.type === 'qemu' ? 'vm' : 'ct';
+      return { generatedAt: m.generatedAt, guest, snapshots: m.snapshotsByGroup.get(`${type}/${vmid}`) ?? [] };
+    }),
+  );
+
+  app.get('/api/groups/:type/:id/snapshots', (c) =>
+    handle(c, () => {
+      const m = service.model();
+      const { type, id } = c.req.param();
+      return { generatedAt: m.generatedAt, snapshots: m.snapshotsByGroup.get(`${type}/${id}`) ?? [] };
+    }),
+  );
+
+  app.get('/api/orphans', (c) =>
+    handle(c, () => {
+      const m = service.model();
+      return { generatedAt: m.generatedAt, orphans: m.orphans };
+    }),
+  );
+
+  app.get('/api/notes', (c) =>
+    handle(c, async () => {
+      const { pbs, store, ns = '', type, id, time } = c.req.query();
+      if (!pbs || !store || !type || !id || !time || !/^\d+$/.test(time)) throw new LookupError('Ungültige Anfrage', 400);
+      return { notes: await service.snapshotNotes(pbs, store, ns, type, id, Number(time)) };
+    }),
+  );
+
+  app.all('/api/*', (c) => c.json({ error: 'Nicht gefunden' }, 404));
+
+  // ---- Frontend ----
+  app.use(
+    '/assets/*',
+    serveStatic({
+      root: staticDir,
+      onFound: (_path, c) => {
+        c.header('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    }),
+  );
+  app.use('*', serveStatic({ root: staticDir }));
+  let indexHtml: string | undefined;
+  app.get('*', async (c) => {
+    indexHtml ??= await readFile(join(staticDir, 'index.html'), 'utf8').catch(() => undefined);
+    if (!indexHtml) return c.text('Frontend nicht gebaut (npm run build).', 503);
+    c.header('Cache-Control', 'no-cache');
+    return c.html(indexHtml);
+  });
+
+  return app;
+}

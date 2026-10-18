@@ -1,0 +1,22 @@
+{
+  // Backend, shared types, tests. Node runs the .ts files directly (type stripping),
+  // so only erasable syntax is allowed and imports carry the .ts extension.
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": false,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["server", "shared", "tests", "scripts", "vite.config.ts", "vitest.config.ts"]
+}
