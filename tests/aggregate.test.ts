@@ -104,7 +104,7 @@ describe('aggregation of the captured homelab data', () => {
   });
 
   it('orphans: groups whose VMID no longer exists', () => {
-    expect(model.orphans.map((o) => `${o.type}/${o.id}`)).toEqual(['vm/116']);
+    expect(model.orphans.map((o) => `${o.type}/${o.id}`)).toEqual(['vm/190']);
     expect(model.orphans[0]!.count).toBe(3);
   });
 

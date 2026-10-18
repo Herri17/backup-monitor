@@ -5,7 +5,7 @@
 //   - a failed guest in the last local backup run (CT 107)
 //   - a verify job that finished with warnings
 //   - a stale guest (CT 112, last snapshot 3 days old)
-//   - an orphaned group (VM 116, no longer in PVE)
+//   - an orphaned group (VM 190, no longer in PVE)
 //   - a protected snapshot with notes, a snapshot with failed verify
 // MOCK_DOWN=pbs | pve | pve1 simulates an unreachable instance / node.
 
@@ -240,7 +240,7 @@ export function createMockSources(clock: () => number = () => Math.floor(Date.no
   for (let i = 0; i < 3; i++) {
     localList.push({
       'backup-type': 'vm',
-      'backup-id': '116',
+      'backup-id': '190',
       'backup-time': startedAt - (40 + i * 7) * 86400,
       size: 21_474_836_480 + i * 1_000_000,
       comment: 'daily - testsystem-alt',
