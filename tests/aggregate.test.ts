@@ -174,6 +174,7 @@ describe('edge cases', () => {
     ];
     pve.jobs = [job('j', { schedule: '02:00', storage: 'S', all: 1 })];
     const pbs = emptyPbs('p', 'p', '10.0.0.1');
+    pbs.datastores = [{ store: 'ds' }];
     const old = NOW - 3 * 86400;
     pbs.snapshots.set('ds', [
       {
@@ -220,5 +221,17 @@ describe('edge cases', () => {
     expect(groupFilterMatches(['regex:^ct/1[01]'], 'ct', '105')).toBe(true);
     expect(groupFilterMatches(['type:ct', 'exclude:group:ct/105'], 'ct', '105')).toBe(false);
     expect(groupFilterMatches(['exclude:type:vm'], 'ct', '105')).toBe(true);
+  });
+});
+
+describe('PBS not reachable', () => {
+  it('does not report "no backup" while snapshot lists are missing', () => {
+    const pve = emptyPve('c', 'c');
+    pve.guests = [{ vmid: 100, type: 'lxc', node: 'pve', status: 'running' }];
+    pve.jobs = [{ id: 'j', type: 'vzdump', enabled: 1, schedule: '02:00', storage: 'S', all: 1 }];
+    const pbs = emptyPbs('p', 'p', '10.0.0.1'); // datastores undefined: never answered
+    const m = aggregate([pve], [pbs], opts);
+    expect(m.guests[0]!.health).toBe('unknown');
+    expect(m.guests[0]!.issues[0]).toContain('nicht erreichbar');
   });
 });

@@ -83,7 +83,8 @@ export interface Job {
   details: { label: string; value: string }[];
 }
 
-export type GuestHealth = 'ok' | 'stale' | 'none' | 'unscheduled';
+/** 'unknown': snapshot lists of at least one PBS are missing (not reachable yet). */
+export type GuestHealth = 'ok' | 'stale' | 'none' | 'unscheduled' | 'unknown';
 
 export interface Guest {
   /** PVE instance (cluster) the guest belongs to. */

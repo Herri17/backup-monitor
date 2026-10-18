@@ -654,6 +654,8 @@ export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateO
   // ---- Guests -------------------------------------------------------------
   const guests: Guest[] = [];
   const knownIds = new Set<string>();
+  // Without every snapshot list we cannot claim "no backup" or "stale".
+  const snapshotsComplete = pbsList.every((p) => p.datastores !== undefined && p.datastores.every((d) => p.snapshots.has(d.store)));
   for (const inst of pveList) {
     for (const g of inst.guests ?? []) {
       const type = backupTypeOf(g.type);
@@ -676,6 +678,10 @@ export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateO
         health = 'stale';
       } else {
         health = 'ok';
+      }
+      if (!snapshotsComplete && (health === 'none' || health === 'stale')) {
+        health = 'unknown';
+        issues.push('Snapshot-Daten unvollständig, ein PBS ist nicht erreichbar');
       }
       if (latest?.verify === 'failed') issues.push('Verify des letzten Snapshots fehlgeschlagen');
       for (const j of myJobs) {

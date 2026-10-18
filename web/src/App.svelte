@@ -1,0 +1,205 @@
+<script lang="ts">
+  import Brand from './components/Brand.svelte';
+  import Icon from './components/Icon.svelte';
+  import LogDialog from './components/LogDialog.svelte';
+  import SourceBanner from './components/SourceBanner.svelte';
+  import { SOURCE_LABEL } from './lib/labels.ts';
+  import { time } from './lib/format.ts';
+  import { applyTheme, refresh, route, status, theme, type ThemeChoice, type View } from './lib/state.svelte.ts';
+  import Guests from './views/Guests.svelte';
+  import History from './views/History.svelte';
+  import Orphans from './views/Orphans.svelte';
+  import Overview from './views/Overview.svelte';
+
+  void refresh();
+
+  const NAV: { view: View; label: string; href: string }[] = [
+    { view: 'overview', label: 'Übersicht', href: '#/' },
+    { view: 'history', label: 'Historie', href: '#/history' },
+    { view: 'guests', label: 'Gäste', href: '#/guests' },
+    { view: 'orphans', label: 'Verwaist', href: '#/orphans' },
+  ];
+  const THEMES: { id: ThemeChoice; label: string; icon: 'monitor' | 'sun' | 'moon' }[] = [
+    { id: 'system', label: 'Wie das System', icon: 'monitor' },
+    { id: 'light', label: 'Hell', icon: 'sun' },
+    { id: 'dark', label: 'Dunkel', icon: 'moon' },
+  ];
+  const nextTheme = $derived(THEMES[(THEMES.findIndex((t) => t.id === theme.choice) + 1) % THEMES.length]!);
+  const current = $derived(THEMES.find((t) => t.id === theme.choice)!);
+
+  const TITLES: Record<View, string> = { overview: 'Übersicht', history: 'Historie', guests: 'Gäste', orphans: 'Verwaist' };
+  $effect(() => {
+    document.title = `${TITLES[route.view]} · PBS Monitor`;
+  });
+</script>
+
+<a class="skip" href="#main">Zum Inhalt</a>
+<header class="top">
+  <div class="wrap top-inner">
+    <Brand />
+    <nav aria-label="Hauptnavigation">
+      {#each NAV as n (n.view)}
+        <a href={n.href} aria-current={route.view === n.view ? 'page' : undefined}>
+          {n.label}
+          {#if n.view === 'orphans' && (status.data?.counts.orphans ?? 0) > 0}<span class="count">{status.data?.counts.orphans}</span>{/if}
+        </a>
+      {/each}
+    </nav>
+    <div class="tools">
+      {#if status.data?.mock}<span class="chip mock" title="Entwicklungsmodus ohne Live-Zugriff">Mock-Daten</span>{/if}
+      <button
+        class="btn ghost"
+        onclick={() => applyTheme(nextTheme.id)}
+        title="Darstellung: {current.label}. Wechseln zu: {nextTheme.label}"
+        aria-label="Darstellung: {current.label}. Wechseln zu: {nextTheme.label}"
+      >
+        <Icon name={current.icon} />
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <SourceBanner />
+  {#if route.view === 'overview'}
+    <Overview />
+  {:else if route.view === 'history'}
+    <History />
+  {:else if route.view === 'guests'}
+    <Guests />
+  {:else}
+    <Orphans />
+  {/if}
+</main>
+
+<footer class="wrap foot small muted">
+  {#each status.data?.sources ?? [] as s (s.source + s.instance)}
+    <span class="src src-{s.state}" title={s.endpoint}>
+      <span class="dot" aria-hidden="true"></span>
+      {s.label}{s.version ? ` ${s.version}` : ''}: {SOURCE_LABEL[s.state]}
+    </span>
+  {/each}
+  {#if status.data}<span>Stand {time(status.data.generatedAt)}</span>{/if}
+  {#if status.data?.user}<span>Angemeldet als {status.data.user}</span>{/if}
+  <span>Nur lesend. Ein Login für alles auf example.com.</span>
+</footer>
+
+<LogDialog />
+
+<style>
+  :global(.wrap) {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+  .skip {
+    position: absolute;
+    left: -9999px;
+  }
+  .skip:focus {
+    left: 16px;
+    top: 8px;
+    z-index: 10;
+    background: var(--surface);
+    padding: 6px 10px;
+  }
+  .top {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .top-inner {
+    display: flex;
+    align-items: center;
+    gap: 8px 24px;
+    min-height: 60px;
+    flex-wrap: wrap;
+  }
+  nav {
+    display: flex;
+    gap: 4px;
+    flex: 1;
+    flex-wrap: wrap;
+  }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 18px 10px 16px;
+    text-decoration: none;
+    color: var(--text-muted);
+    border-bottom: 2px solid transparent;
+    font-weight: 500;
+  }
+  nav a:hover {
+    color: var(--text);
+  }
+  nav a[aria-current='page'] {
+    color: var(--text);
+    border-bottom-color: var(--accent-strong);
+  }
+  .count {
+    font-size: 0.75rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 6px;
+    color: var(--text);
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mock {
+    border-style: dashed;
+  }
+  main {
+    min-height: 60vh;
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    padding-top: 20px;
+    padding-bottom: 28px;
+    border-top: 1px solid var(--border);
+    margin-top: 24px;
+  }
+  .src {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--unknown);
+  }
+  .src-ok .dot {
+    background: var(--ok);
+  }
+  .src-stale .dot {
+    background: var(--warn);
+  }
+  .src-down .dot {
+    background: var(--err);
+  }
+  @media (max-width: 760px) {
+    .top-inner {
+      padding-top: 10px;
+    }
+    nav {
+      order: 3;
+      flex-basis: 100%;
+      margin: 0 -10px;
+    }
+    nav a {
+      padding: 10px 10px 10px;
+    }
+    .tools {
+      margin-left: auto;
+    }
+  }
+</style>

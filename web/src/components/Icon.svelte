@@ -1,0 +1,63 @@
+<script lang="ts" module>
+  // 24×24 stroke icons, drawn for this app.
+  const PATHS = {
+    ok: 'M20 6 9 17l-5-5',
+    warning: 'M12 3 2 20h20L12 3Zm0 6v5m0 3.5v.01',
+    error: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-3.5 6.5 7 7m0-7-7 7',
+    running: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6',
+    unknown: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-2.6 7.2a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.3 1-1.3 1.9v.5m0 3v.01',
+    clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 5v5l3 2',
+    log: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6M8 13h8M8 17h5',
+    shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
+    lock: 'M6 11h12v10H6V11Zm2 0V7a4 4 0 0 1 8 0v4',
+    copy: 'M9 9h11v11H9V9Zm-4 6H4V4h11v1',
+    chevron: 'm9 6 6 6-6 6',
+    sun: 'M12 4V2m0 20v-2m8-8h2M2 12h2m13.66-5.66 1.41-1.41M4.93 19.07l1.41-1.41m0-11.32L4.93 4.93m14.14 14.14-1.41-1.41M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z',
+    moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z',
+    monitor: 'M3 4h18v12H3V4Zm5 16h8m-4-4v4',
+    search: 'm21 21-4.3-4.3M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z',
+    close: 'M18 6 6 18M6 6l12 12',
+    refresh: 'M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6',
+    note: 'M4 4h16v12H8l-4 4V4Z',
+    server: 'M3 4h18v6H3V4Zm0 10h18v6H3v-6Zm4-7h.01M7 17h.01',
+    calendar: 'M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4',
+  } as const;
+  export type IconName = keyof typeof PATHS;
+</script>
+
+<script lang="ts">
+  let { name, size = 16, label }: { name: IconName; size?: number; label?: string } = $props();
+</script>
+
+<svg
+  class="icon"
+  class:spin={name === 'running'}
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  role={label ? 'img' : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : 'true'}
+>
+  <path d={PATHS[name]} />
+</svg>
+
+<style>
+  .icon {
+    flex: none;
+    vertical-align: -0.15em;
+  }
+  .spin {
+    animation: spin 2.4s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+</style>

@@ -91,7 +91,7 @@ export class Service {
     const m = this.model();
     const jobs: Record<RunState, number> = { running: 0, ok: 0, warning: 0, error: 0, unknown: 0 };
     for (const j of m.jobs) if (j.enabled || j.current) jobs[jobState(j)]++;
-    const guests: Record<GuestHealth, number> = { ok: 0, stale: 0, none: 0, unscheduled: 0 };
+    const guests: Record<GuestHealth, number> = { ok: 0, stale: 0, none: 0, unscheduled: 0, unknown: 0 };
     for (const g of m.guests) guests[g.health]++;
     const res: StatusResponse = {
       now: this.clock(),
