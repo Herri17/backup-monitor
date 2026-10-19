@@ -191,6 +191,9 @@ export function createApp(config: Config, service: Service, staticDir: string): 
   app.use('*', serveStatic({ root: staticDir }));
   let indexHtml: string | undefined;
   app.get('*', async (c) => {
+    // Missing files (e.g. /favicon.ico from old clients) get a real 404, not the
+    // app shell: routing is hash based, so only extension-less paths need it.
+    if (/\.[a-z0-9]+$/i.test(c.req.path)) return c.text('Nicht gefunden', 404);
     indexHtml ??= await readFile(join(staticDir, 'index.html'), 'utf8').catch(() => undefined);
     if (!indexHtml) return c.text('Frontend nicht gebaut (npm run build).', 503);
     c.header('Cache-Control', 'no-cache');

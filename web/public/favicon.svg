@@ -1,7 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="BogerPass">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PBS Monitor">
   <path d="M 53.981 47.679 A 27.0 27.0 0 0 1 19.700 56.036" fill="none" stroke="#A05A6C" stroke-width="6.500" stroke-linecap="round"/>
   <path d="M 18.951 55.638 A 27.0 27.0 0 0 1 7.392 20.889" fill="none" stroke="#A05A6C" stroke-width="6.500" stroke-linecap="round"/>
   <path d="M 8.094 19.449 A 27.0 27.0 0 0 1 44.258 7.943" fill="none" stroke="#A05A6C" stroke-width="6.500" stroke-linecap="round"/>
   <path d="M 45.090 8.385 A 27.0 27.0 0 0 1 54.772 46.507" fill="none" stroke="#A05A6C" stroke-width="6.500" stroke-linecap="round"/>
-  <path d="M 28.992 35.100 A 8.192 8.192 0 1 1 35.008 35.100 L 38.528 47.960 L 25.472 47.960 Z" fill="#A05A6C"/>
+  <path d="M 19.68 34.64 L 22.54 19.90 Q 23.09 17.26 25.62 17.26 L 38.38 17.26 Q 40.91 17.26 41.46 19.90 L 44.32 34.64" fill="none" stroke="#A05A6C" stroke-width="3.60" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18.36" y="34.64" width="27.28" height="9.90" rx="3.74" fill="none" stroke="#A05A6C" stroke-width="3.60"/>
+  <circle cx="39.04" cy="39.59" r="1.87" fill="#A05A6C"/>
+  <path d="M 35.04 22.77 A 4.73 4.73 0 1 0 36.10 28.75" fill="none" stroke="#A05A6C" stroke-width="3.60" stroke-linecap="round"/>
+  <path d="M 37.57 24.89 L 33.27 24.87 L 36.81 20.66 Z" fill="#A05A6C" stroke="#A05A6C" stroke-width="1.44" stroke-linejoin="round"/>
 </svg>
