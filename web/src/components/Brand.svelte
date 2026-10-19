@@ -4,8 +4,8 @@
 </script>
 
 <a class="brand" href="#/" aria-label="PBS Monitor, zur Übersicht">
-  <img class="mark light" src="/icon-light.svg" alt="" width="30" height="30" />
-  <img class="mark dark" src="/icon-dark.svg" alt="" width="30" height="30" />
+  <img class="mark light" src="/icon-light.svg" alt="" width="34" height="34" />
+  <img class="mark dark" src="/icon-dark.svg" alt="" width="34" height="34" />
   <span class="name"><span>PBS</span> <span class="accent">Monitor</span></span>
 </a>
 
