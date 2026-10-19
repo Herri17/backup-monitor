@@ -1,18 +1,16 @@
 # PBS Monitor marks: BogerPass stamp ring (geometry taken unchanged from the
 # brand assets in web/public) + drive-with-refresh glyph instead of the keyhole.
 # Usage: python3 scripts/make-icons.py web/public
-#   Rewrites icon-light.svg, icon-dark.svg and favicon.svg in place. The ring
-#   paths are read from the current files, so run it on the committed state.
+#   Rewrites icon-light.svg, icon-dark.svg and favicon.svg in place.
 # Raster files (favicon-32.png, favicon.ico with 16/32/48 px, apple-touch-icon.png
 #   180 px on #FBF8F7) were rendered from these SVGs with headless Chrome and
 #   packed into the ICO as PNG entries; see README "Icons".
 import math, re, sys, os
 pub = sys.argv[1]
-def ring_paths(src):
-    return re.findall(r'<path d="(M [^"]+A [^"]+)" fill="none"', open(src).read())
-ring_icon = ring_paths(os.path.join(pub, 'icon-light.svg'))
-ring_fav = ring_paths(os.path.join(pub, 'favicon.svg'))
-assert len(ring_icon) == 4 and len(ring_fav) == 4
+# Stamp ring from the BogerPass brand assets (icon: r 25, stroke 5;
+# favicon: r 27, stroke 6.5). Kept verbatim, only the inner glyph is ours.
+RING_ICON = ['M 52.148 46.800 A 25.0 25.0 0 0 1 20.806 54.354', 'M 19.727 53.780 A 25.0 25.0 0 0 1 9.056 22.071', 'M 10.050 20.033 A 25.0 25.0 0 0 1 43.116 9.607', 'M 44.349 10.263 A 25.0 25.0 0 0 1 53.270 45.137']
+RING_FAV = ['M 53.981 47.679 A 27.0 27.0 0 0 1 19.700 56.036', 'M 18.951 55.638 A 27.0 27.0 0 0 1 7.392 20.889', 'M 8.094 19.449 A 27.0 27.0 0 0 1 44.258 7.943', 'M 45.090 8.385 A 27.0 27.0 0 0 1 54.772 46.507']
 
 def glyph(scale, sw, color, led=True):
     """Drive with refresh arrow, designed on the 64 grid around (32, 31)."""
@@ -53,8 +51,8 @@ def svg(ring, ring_color, ring_w, g, label="PBS Monitor"):
     parts.append('</svg>')
     return '\n'.join(parts) + '\n'
 
-open(os.path.join(pub, 'icon-light.svg'), 'w').write(svg(ring_icon, '#A05A6C', '5.000', glyph(1.0, 2.6, '#3A3238')))
-open(os.path.join(pub, 'icon-dark.svg'), 'w').write(svg(ring_icon, '#D9A6B0', '5.000', glyph(1.0, 2.6, '#F2ECEE')))
+open(os.path.join(pub, 'icon-light.svg'), 'w').write(svg(RING_ICON, '#A05A6C', '5.000', glyph(1.0, 2.6, '#3A3238')))
+open(os.path.join(pub, 'icon-dark.svg'), 'w').write(svg(RING_ICON, '#D9A6B0', '5.000', glyph(1.0, 2.6, '#F2ECEE')))
 # favicon: single colour, larger glyph and heavier strokes for 16 px
-open(os.path.join(pub, 'favicon.svg'), 'w').write(svg(ring_fav, '#A05A6C', '6.500', glyph(1.1, 3.6, '#A05A6C', led=True)))
+open(os.path.join(pub, 'favicon.svg'), 'w').write(svg(RING_FAV, '#A05A6C', '6.500', glyph(1.1, 3.6, '#A05A6C', led=True)))
 print('ok')
