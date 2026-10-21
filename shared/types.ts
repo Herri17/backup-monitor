@@ -152,6 +152,13 @@ export interface SourceStatus {
   state: SourceState;
   lastOk?: number;
   error?: string;
+  /** Parts that currently fail, e.g. "Snapshots ds-remote" (state stale/down). */
+  failing?: string[];
+  /**
+   * Age of the oldest data among the failing parts: their last successful
+   * update. Missing while a failing part never succeeded.
+   */
+  dataAsOf?: number;
   /** Endpoint currently in use (PVE fails over between nodes). */
   endpoint?: string;
   version?: string;

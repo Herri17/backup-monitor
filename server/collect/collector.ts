@@ -19,6 +19,8 @@ interface Section {
   ok: boolean;
   at: number;
   error?: string;
+  /** Last successful run of this section, kept across failures. */
+  lastOk?: number;
 }
 
 interface Health {
@@ -132,7 +134,7 @@ export class Collector {
     const now = this.clock();
     try {
       await fn();
-      h.sections.set(name, { tier, ok: true, at: now });
+      h.sections.set(name, { tier, ok: true, at: now, lastOk: now });
       h.lastOk = now;
       this.touch();
       return true;
@@ -140,7 +142,9 @@ export class Collector {
       const message = e instanceof Error ? e.message : String(e);
       const prev = h.sections.get(name);
       if (!prev || prev.ok || prev.error !== message) log.warn(`${source}/${id}: ${name} fehlgeschlagen`, { error: message });
-      h.sections.set(name, { tier, ok: false, at: now, error: message });
+      const failed: Section = { tier, ok: false, at: now, error: message };
+      if (prev?.lastOk !== undefined) failed.lastOk = prev.lastOk;
+      h.sections.set(name, failed);
       this.touch();
       return false;
     }
@@ -157,7 +161,8 @@ export class Collector {
     const build = (source: 'pve' | 'pbs', id: string, label: string, endpoint: string): SourceStatus => {
       const h = this.health.get(`${source}:${id}`)!;
       const sections = [...h.sections.values()];
-      const failing = sections.filter((s) => !s.ok);
+      const failingNamed = [...h.sections].filter(([, s]) => !s.ok);
+      const failing = failingNamed.map(([, s]) => s);
       let state: SourceState;
       if (sections.length === 0) state = 'pending';
       else if (failing.length === 0) state = 'ok';
@@ -166,7 +171,12 @@ export class Collector {
       else state = 'down';
       const st: SourceStatus = { instance: id, source, label, state, endpoint };
       if (h.lastOk !== undefined) st.lastOk = h.lastOk;
-      if (failing[0]?.error) st.error = failing[0].error;
+      if (failingNamed.length) {
+        const [name, sec] = failingNamed[0]!;
+        st.failing = failingNamed.map(([n]) => n);
+        if (sec.error) st.error = `${name}: ${sec.error}`;
+        if (failing.every((s) => s.lastOk !== undefined)) st.dataAsOf = Math.min(...failing.map((s) => s.lastOk!));
+      }
       if (h.version) st.version = h.version;
       return st;
     };

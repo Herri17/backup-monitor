@@ -26,6 +26,11 @@ export interface ApiResult<T> {
 
 export type Query = Record<string, string | number | boolean | undefined>;
 
+export interface RequestOptions {
+  /** Overrides the client timeout for slow endpoints (e.g. snapshot lists on NFS). */
+  timeoutMs?: number;
+}
+
 class Semaphore {
   private active = 0;
   private readonly queue: (() => void)[] = [];
@@ -62,12 +67,14 @@ export class ApiClient {
   readonly name: string;
   private readonly targets: Target[];
   private readonly authHeader: string;
+  private readonly timeoutMs: number;
   private readonly sem: Semaphore;
   private preferred = 0;
 
   constructor(opts: ApiClientOptions) {
     this.name = opts.name;
     this.authHeader = opts.authHeader;
+    this.timeoutMs = opts.timeoutMs;
     this.sem = new Semaphore(opts.maxParallel);
     this.targets = opts.endpoints.map((e) => ({ url: e.url, agent: createAgent(e.fingerprint, opts.timeoutMs) }));
   }
@@ -77,16 +84,16 @@ export class ApiClient {
     return this.targets[this.preferred]?.url ?? '';
   }
 
-  async get<T>(path: string, query?: Query): Promise<ApiResult<T>> {
-    return this.sem.run(() => this.withFailover<T>(path, query));
+  async get<T>(path: string, query?: Query, opts?: RequestOptions): Promise<ApiResult<T>> {
+    return this.sem.run(() => this.withFailover<T>(path, query, opts?.timeoutMs ?? this.timeoutMs));
   }
 
-  private async withFailover<T>(path: string, query?: Query): Promise<ApiResult<T>> {
+  private async withFailover<T>(path: string, query: Query | undefined, timeoutMs: number): Promise<ApiResult<T>> {
     let lastError: unknown;
     for (let i = 0; i < this.targets.length; i++) {
       const idx = (this.preferred + i) % this.targets.length;
       try {
-        const result = await this.once<T>(this.targets[idx]!, path, query);
+        const result = await this.once<T>(this.targets[idx]!, path, query, timeoutMs);
         this.preferred = idx;
         return result;
       } catch (e) {
@@ -97,7 +104,7 @@ export class ApiClient {
     throw lastError instanceof Error ? lastError : new ApiError(String(lastError), undefined, true);
   }
 
-  private async once<T>(target: Target, path: string, query?: Query): Promise<ApiResult<T>> {
+  private async once<T>(target: Target, path: string, query: Query | undefined, timeoutMs: number): Promise<ApiResult<T>> {
     const url = new URL('/api2/json' + path, target.url);
     for (const [k, v] of Object.entries(query ?? {})) {
       if (v !== undefined) url.searchParams.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
@@ -107,10 +114,12 @@ export class ApiClient {
       res = await request(url, {
         method: 'GET',
         dispatcher: target.agent,
+        headersTimeout: timeoutMs,
+        bodyTimeout: timeoutMs,
         headers: { authorization: this.authHeader, accept: 'application/json' },
       });
     } catch (e) {
-      throw new ApiError(describeNetworkError(e, target.url), undefined, true);
+      throw new ApiError(describeNetworkError(e, target.url, timeoutMs), undefined, true);
     }
     const text = await res.body.text();
     if (res.statusCode >= 400) {
@@ -126,7 +135,7 @@ export class ApiClient {
   }
 }
 
-function describeNetworkError(e: unknown, url: string): string {
+function describeNetworkError(e: unknown, url: string, timeoutMs: number): string {
   if (e instanceof FingerprintMismatchError) return e.message;
   const err = e as { code?: string; cause?: { code?: string; message?: string }; message?: string };
   const code = err.code ?? err.cause?.code;
@@ -144,7 +153,7 @@ function describeNetworkError(e: unknown, url: string): string {
     case 'UND_ERR_HEADERS_TIMEOUT':
     case 'UND_ERR_BODY_TIMEOUT':
     case 'ETIMEDOUT':
-      return `${url} antwortet nicht (Zeitüberschreitung)`;
+      return `${url} antwortet nicht innerhalb von ${Math.round(timeoutMs / 1000)} s`;
     default:
       return `${url}: ${err.cause?.message ?? err.message ?? 'Verbindungsfehler'}`;
   }

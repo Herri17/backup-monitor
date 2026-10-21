@@ -25,6 +25,7 @@ function realSources(config: Config): { pve: PveSource[]; pbs: PbsSource[] } {
     raw: emptyPbs(p.id, p.label, new URL(p.endpoint.url).hostname, p.endpoint.fingerprint),
     api: createPbsApi(
       new ApiClient({ name: p.id, endpoints: [p.endpoint], authHeader: p.authHeader, timeoutMs: config.requestTimeoutMs, maxParallel: config.maxParallel }),
+      config.snapshotTimeoutMs,
     ),
   }));
   return { pve, pbs };

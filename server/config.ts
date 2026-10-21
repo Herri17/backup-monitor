@@ -38,6 +38,7 @@ export interface Config {
   historyDays: number;
   poll: { fast: number; tasks: number; config: number; snapshots: number };
   requestTimeoutMs: number;
+  snapshotTimeoutMs: number;
   maxParallel: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   pve: PveInstanceConfig[];
@@ -64,6 +65,7 @@ const base = z.object({
   POLL_CONFIG: intIn(30, 86400, 300),
   POLL_SNAPSHOTS: intIn(60, 86400, 600),
   REQUEST_TIMEOUT: intIn(1, 120, 10),
+  SNAPSHOT_TIMEOUT: intIn(5, 900, 120),
   MAX_PARALLEL: intIn(1, 16, 4),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   PVE_INSTANCES: z.string().default(''),
@@ -195,6 +197,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     historyDays: b.HISTORY_DAYS,
     poll: { fast: b.POLL_FAST, tasks: b.POLL_TASKS, config: b.POLL_CONFIG, snapshots: b.POLL_SNAPSHOTS },
     requestTimeoutMs: b.REQUEST_TIMEOUT * 1000,
+    snapshotTimeoutMs: b.SNAPSHOT_TIMEOUT * 1000,
     maxParallel: b.MAX_PARALLEL,
     logLevel: b.LOG_LEVEL,
     pve,

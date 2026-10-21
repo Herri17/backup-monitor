@@ -1,6 +1,9 @@
 <script lang="ts">
-  import { time } from '../lib/format.ts';
-  import { status } from '../lib/state.svelte.ts';
+  import { dateTime, time } from '../lib/format.ts';
+
+  // today: only the time, otherwise date and time
+  const dateTimeShort = (t: number) => (dateTime(t).slice(0, 10) === dateTime(clock.now).slice(0, 10) ? time(t) : dateTime(t));
+  import { clock, status } from '../lib/state.svelte.ts';
   import Icon from './Icon.svelte';
 
   const problems = $derived((status.data?.sources ?? []).filter((s) => s.state === 'down' || s.state === 'stale'));
@@ -33,7 +36,8 @@
         {#if p.lastOk}Angezeigt wird der Stand von {time(p.lastOk)}.{:else}Es liegen noch keine Daten vor.{/if}
       {:else}
         <strong>{p.label} antwortet nur teilweise.</strong>
-        {#if p.lastOk}Einige Angaben stammen von {time(p.lastOk)} oder früher.{/if}
+        {#if p.failing?.length}{`Nicht aktuell: ${p.failing.join(', ')}. `}{/if}
+        {#if p.dataAsOf}{`Stand dieser Daten: ${dateTimeShort(p.dataAsOf)}.`}{:else}Dafür liegen noch keine Daten vor.{/if}
       {/if}
       {#if p.error}<div class="small detail">{p.error}</div>{/if}
     </div>
