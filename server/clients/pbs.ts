@@ -18,7 +18,9 @@ import type {
 const enc = encodeURIComponent;
 const NODE = 'localhost';
 
-export function createPbsApi(client: ApiClient): PbsApi {
+/** slowTimeoutMs: snapshot lists read every manifest and can take a minute on NFS datastores. */
+export function createPbsApi(client: ApiClient, slowTimeoutMs?: number): PbsApi {
+  const slow = slowTimeoutMs ? { timeoutMs: slowTimeoutMs } : undefined;
   return {
     get endpoint() {
       return client.endpoint;
@@ -37,7 +39,7 @@ export function createPbsApi(client: ApiClient): PbsApi {
       return data.map((n) => n.ns);
     },
     async snapshots(store, ns) {
-      return (await client.get<PbsSnapshot[]>(`/admin/datastore/${enc(store)}/snapshots`, { ns: ns || undefined })).data ?? [];
+      return (await client.get<PbsSnapshot[]>(`/admin/datastore/${enc(store)}/snapshots`, { ns: ns || undefined }, slow)).data ?? [];
     },
     async notes(store, ns, type, id, time) {
       const res = await client.get<string>(`/admin/datastore/${enc(store)}/notes`, {

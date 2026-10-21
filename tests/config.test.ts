@@ -62,3 +62,10 @@ describe('config', () => {
     expect(() => normalizeFingerprint('AA:BB')).toThrow(ConfigError);
   });
 });
+
+describe('snapshot timeout', () => {
+  it('defaults to 120 s and is configurable', () => {
+    expect(loadConfig({ MOCK: '1' }).snapshotTimeoutMs).toBe(120_000);
+    expect(loadConfig({ MOCK: '1', SNAPSHOT_TIMEOUT: '300' }).snapshotTimeoutMs).toBe(300_000);
+  });
+});
