@@ -17,19 +17,19 @@
     "fixtures": "node scripts/make-fixtures.ts"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.5",
-    "hono": "4.13.13",
-    "undici": "8.12.2",
+    "@hono/node-server": "2.1.6",
+    "hono": "4.13.17",
+    "undici": "8.12.4",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.1",
     "@tsconfig/svelte": "5.0.8",
     "@types/node": "24.19.2",
-    "svelte": "5.57.2",
-    "svelte-check": "4.7.7",
+    "svelte": "5.57.3",
+    "svelte-check": "4.7.8",
     "typescript": "6.0.3",
-    "vite": "8.3.4",
-    "vitest": "5.0.5"
+    "vite": "8.3.6",
+    "vitest": "5.1.0"
   }
 }
