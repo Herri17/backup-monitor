@@ -98,6 +98,7 @@ export class Service {
       generatedAt: m.generatedAt,
       mock: this.config.mock,
       displayTimeZone: this.config.displayTimeZone,
+      footerText: this.config.footerText,
       staleHours: this.config.staleHours,
       sources: this.collector.status(),
       counts: { running: m.running.length, jobs, guests, orphans: m.orphans.length },

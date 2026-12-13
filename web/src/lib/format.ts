@@ -1,6 +1,7 @@
 // German formatting: TT.MM.JJJJ HH:MM, relative times like "in 3 h".
 
-let timeZone = 'Europe/Berlin';
+// Replaced by displayTimeZone from /api/status on the first refresh.
+let timeZone = 'UTC';
 
 export function setTimeZone(tz: string): void {
   timeZone = tz;

@@ -81,7 +81,7 @@
   {/each}
   {#if status.data}<span>Stand {time(status.data.generatedAt)}</span>{/if}
   {#if status.data?.user}<span>Angemeldet als {status.data.user}</span>{/if}
-  <span>Nur lesend. Ein Login für alles auf example.com.</span>
+  {#if status.data?.footerText}<span>{status.data.footerText}</span>{/if}
 </footer>
 
 <LogDialog />

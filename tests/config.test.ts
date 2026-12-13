@@ -36,7 +36,22 @@ describe('config', () => {
     ]);
     expect(c.staleHours).toBe(26);
     expect(c.trustedProxies).toEqual(['192.0.2.252']);
-    expect(c.scheduleTimeZone).toBe('Europe/Berlin');
+    expect(c.displayTimeZone).toBe('UTC');
+    expect(c.scheduleTimeZone).toBe('UTC');
+    expect(c.footerText).toBe('Nur lesend.');
+  });
+
+  it('takes time zones from DISPLAY_TZ, SCHEDULE_TZ and TZ', () => {
+    expect(loadConfig({ ...env, TZ: 'Europe/Berlin' }).displayTimeZone).toBe('Europe/Berlin');
+    expect(loadConfig({ ...env, TZ: 'Europe/Berlin', DISPLAY_TZ: 'Europe/Vienna' }).displayTimeZone).toBe('Europe/Vienna');
+    expect(loadConfig({ ...env, DISPLAY_TZ: '' }).displayTimeZone).toBe('UTC');
+    const c = loadConfig({ ...env, TZ: 'Europe/Berlin', SCHEDULE_TZ: 'America/New_York' });
+    expect([c.displayTimeZone, c.scheduleTimeZone]).toEqual(['Europe/Berlin', 'America/New_York']);
+  });
+
+  it('takes the footer text from FOOTER_TEXT, empty = none', () => {
+    expect(loadConfig({ ...env, FOOTER_TEXT: ' Hallo ' }).footerText).toBe('Hallo');
+    expect(loadConfig({ ...env, FOOTER_TEXT: '' }).footerText).toBe('');
   });
 
   it.each([

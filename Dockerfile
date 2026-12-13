@@ -21,7 +21,7 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 # ---- runtime ----
 FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 ENV NODE_ENV=production \
-    TZ=Europe/Berlin \
+    TZ=UTC \
     PORT=8080
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

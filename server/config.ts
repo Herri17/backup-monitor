@@ -31,6 +31,8 @@ export interface Config {
   host: string;
   mock: boolean;
   displayTimeZone: string;
+  /** Free text in the page footer; empty = none. */
+  footerText: string;
   scheduleTimeZone: string;
   staleHours: number;
   staleOverrides: Map<number, number>;
@@ -54,11 +56,13 @@ const base = z.object({
   PORT: intIn(1, 65535, 8080),
   HOST: z.string().default('0.0.0.0'),
   MOCK: z.enum(['0', '1', 'true', 'false', '']).default('0'),
-  DISPLAY_TZ: z.string().default('Europe/Berlin'),
+  // Default: the container's TZ, otherwise UTC (resolved in loadConfig).
+  DISPLAY_TZ: z.string().optional(),
   SCHEDULE_TZ: z.string().optional(),
   STALE_HOURS: intIn(1, 24 * 365, 26),
   STALE_OVERRIDES: z.string().default(''),
   TRUSTED_PROXIES: z.string().default(''),
+  FOOTER_TEXT: z.string().trim().max(200).default('Nur lesend.'),
   HISTORY_DAYS: intIn(1, 365, 45),
   POLL_FAST: intIn(2, 600, 10),
   POLL_TASKS: intIn(10, 3600, 60),
@@ -133,7 +137,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const b = parsed.data;
   const mock = b.MOCK === '1' || b.MOCK === 'true';
 
-  for (const tz of [b.DISPLAY_TZ, b.SCHEDULE_TZ ?? b.DISPLAY_TZ]) {
+  const displayTz = b.DISPLAY_TZ?.trim() || env.TZ?.trim() || 'UTC';
+  const scheduleTz = b.SCHEDULE_TZ ?? displayTz;
+  for (const tz of [displayTz, scheduleTz]) {
     try {
       assertTimeZone(tz);
     } catch {
@@ -189,8 +195,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: b.PORT,
     host: b.HOST,
     mock,
-    displayTimeZone: b.DISPLAY_TZ,
-    scheduleTimeZone: b.SCHEDULE_TZ ?? b.DISPLAY_TZ,
+    displayTimeZone: displayTz,
+    footerText: b.FOOTER_TEXT,
+    scheduleTimeZone: scheduleTz,
     staleHours: b.STALE_HOURS,
     staleOverrides: parseOverrides(b.STALE_OVERRIDES),
     trustedProxies: list(b.TRUSTED_PROXIES),

@@ -172,6 +172,8 @@ export interface StatusResponse {
   mock: boolean;
   user?: string;
   displayTimeZone: string;
+  /** FOOTER_TEXT, empty = none. */
+  footerText: string;
   staleHours: number;
   sources: SourceStatus[];
   counts: {
