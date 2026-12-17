@@ -1,0 +1,13 @@
+#!/bin/sh
+# Blocks commits that contain secrets, private IPs or real fingerprints, and
+# commits with a personal author address.
+# Install once per clone:  git config core.hooksPath scripts/hooks
+email=$(git config user.email)
+case "$email" in
+  *@users.noreply.github.com) ;;
+  *) echo "pre-commit: user.email ist '$email'. Bitte die GitHub-noreply-Adresse setzen:"
+     echo "  git config user.email <id>+<name>@users.noreply.github.com"
+     exit 1 ;;
+esac
+command -v gitleaks >/dev/null 2>&1 || { echo "pre-commit: gitleaks fehlt (brew install gitleaks)"; exit 1; }
+exec gitleaks git --pre-commit --staged --no-banner --redact --config .gitleaks.toml
