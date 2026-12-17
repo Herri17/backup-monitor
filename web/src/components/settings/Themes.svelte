@@ -2,6 +2,7 @@
   import { confirmAction } from '../../lib/confirm.svelte.ts';
   import type { ThemeAdminInfo } from '../../../../shared/types.ts';
   import { send, sendJson } from '../../lib/api.ts';
+  import DocLink from '../DocLink.svelte';
   import Icon from '../Icon.svelte';
 
   let {
@@ -33,6 +34,7 @@
 
   async function upload(e: SubmitEvent): Promise<void> {
     e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement; // currentTarget is gone after await
     if (!file) return;
     busy = true;
     error = undefined;
@@ -43,7 +45,7 @@
       done = `Design „${id}“ installiert.`;
       file = undefined;
       id = '';
-      (e.currentTarget as HTMLFormElement).reset();
+      form.reset();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     } finally {
@@ -68,43 +70,50 @@
 </script>
 
 <div class="themes">
-  <ul class="list">
+  <ul class="rows">
     {#each themes as t (t.id)}
       <li>
-        <img src="/theme/{t.id}/favicon.svg" alt="" width="24" height="24" />
-        <div class="name">
-          <strong>{t.label}</strong>
-          <span class="chip mono">{t.id}</span>
-          {#if t.id === defaultId}<span class="chip">Standard</span>{/if}
-          <span class="small muted">{origin(t)}</span>
+        <div class="row-main">
+          <div class="row-title">
+            <img src="/theme/{t.id}/favicon.svg" alt="" width="24" height="24" />
+            <strong>{t.label}</strong>
+          </div>
+          <span class="small muted">{origin(t)}{t.id === defaultId ? ' · Standard für alle' : ''}</span>
         </div>
         {#if t.removable}
-          <button class="btn danger icon" disabled={disabled || busy} onclick={() => remove(t)} aria-label="{t.label} löschen" title="Löschen"><Icon name="trash" /></button>
+          <div class="row-actions">
+            <button class="btn danger icon" disabled={disabled || busy} onclick={() => remove(t)} aria-label="{t.label} löschen" title="Löschen"><Icon name="trash" /></button>
+          </div>
         {/if}
       </li>
     {/each}
   </ul>
 
   <form onsubmit={upload}>
-    <h3>Eigenes Design hochladen</h3>
-    <p class="muted">
-      ZIP mit <span class="mono">theme.css</span> und optional <span class="mono">theme.json</span>, Logos und Favicons, je höchstens 512 KB. Die
-      <span class="mono">theme.css</span> enthält einen Block für Hell und einen für Dunkel; das Symbol oben schaltet dann zwischen beiden. Fehlt der
-      dunkle Block, gilt im Dunkelmodus das Basis-Design. Aufbau und Beispiel: <span class="mono">docs/themes.md</span> im Repo.
-    </p>
+    <div class="label-row">
+      <h3>Eigenes Design hochladen</h3>
+      <DocLink doc="themes.md" label="Anleitung für eigene Designs" />
+    </div>
+    <p class="hint">ZIP mit <span class="mono">theme.css</span> (Block für Hell und Dunkel), optional Logos und Favicons.</p>
     <div class="grid">
-      <label class="field">
-        <span class="label">ZIP-Datei</span>
-        <input type="file" accept=".zip,application/zip" required onchange={pick} />
-      </label>
+      <div class="field">
+        <span class="label" id="zip-label">ZIP-Datei</span>
+        <div class="file-pick">
+          <label class="btn">
+            <input type="file" accept=".zip,application/zip" required onchange={pick} aria-labelledby="zip-label" />
+            <Icon name="upload" /> Auswählen
+          </label>
+          <span class="file-name">{file?.name ?? 'Keine Datei gewählt'}</span>
+        </div>
+      </div>
       <label class="field">
         <span class="label">Name</span>
         <input type="text" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="40" bind:value={id} />
-        <span class="hint">Kleinbuchstaben, Ziffern und Bindestrich. Gleicher Name ersetzt das Design.</span>
+        <span class="hint">a-z, 0-9 und Bindestrich. Gleicher Name ersetzt das Design.</span>
       </label>
     </div>
     <div class="controls">
-      <button class="btn primary" type="submit" disabled={disabled || busy || !file}><Icon name="upload" /> Design hochladen</button>
+      <button class="btn primary" type="submit" disabled={disabled || busy || !file}>Hochladen</button>
     </div>
   </form>
   {#if error}<p class="msg-err" role="alert">{error}</p>{/if}
@@ -117,30 +126,8 @@
     flex-direction: column;
     gap: 20px;
   }
-  .list {
-    list-style: none;
+  h3 {
     margin: 0;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    min-height: calc(var(--control-h) + 20px);
-  }
-  li + li {
-    border-top: 1px solid var(--border);
-  }
-  .name {
-    flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    min-width: 0;
   }
   form {
     display: flex;

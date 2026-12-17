@@ -5,6 +5,7 @@
   import type { FingerprintResult, InstanceInput, InstanceSettings, InstanceTestResult } from '../../../../shared/types.ts';
   import { sendJson } from '../../lib/api.ts';
   import Icon from '../Icon.svelte';
+  import { docUrl } from '../../lib/docs.ts';
 
   let {
     type,
@@ -158,23 +159,25 @@
     {#if draft?.original === i.id}
       {@render form()}
     {:else}
-      <div class="item">
-        <div class="head">
-          <Icon name="server" />
-          <strong>{i.label || i.id}</strong>
-          <span class="chip small mono">{i.id}</span>
-          {#if i.locked}<span class="chip small" title="Per Umgebungsvariable festgelegt"><Icon name="lock" size={12} /> Umgebung</span>{/if}
-          <span class="spacer"></span>
-          {#if !i.locked && !locked}
-            <button class="btn" disabled={disabled || busy || Boolean(draft)} onclick={() => edit(i)}><Icon name="edit" /> Bearbeiten</button>
-            <button class="btn danger icon" disabled={disabled || busy || Boolean(draft)} onclick={() => remove(i)} aria-label="{i.label || i.id} entfernen" title="Entfernen"><Icon name="trash" /></button>
-          {/if}
+      <div class="item view">
+        <div class="row-main">
+          <div class="row-title">
+            <Icon name="server" />
+            <strong>{i.label || i.id}</strong>
+            {#if i.locked}<span class="chip small" title="Per Umgebungsvariable festgelegt"><Icon name="lock" size={12} /> Umgebung</span>{/if}
+          </div>
         </div>
-        <ul class="small muted">
+        {#if !i.locked && !locked}
+          <div class="row-actions">
+            <button class="btn icon" disabled={disabled || busy || Boolean(draft)} onclick={() => edit(i)} aria-label="{i.label || i.id} bearbeiten" title="Bearbeiten"><Icon name="edit" /></button>
+            <button class="btn danger icon" disabled={disabled || busy || Boolean(draft)} onclick={() => remove(i)} aria-label="{i.label || i.id} entfernen" title="Entfernen"><Icon name="trash" /></button>
+          </div>
+        {/if}
+        <ul class="small muted details">
           {#each i.endpoints as e (e.url)}
-            <li class="mono">{e.url} {e.fingerprint ? `· ${e.fingerprint.slice(0, 11)}…` : '· System-CAs'}</li>
+            <li class="mono">{e.url}</li>
           {/each}
-          <li>Token <span class="mono">{i.tokenId}</span> · Secret {i.secretSet ? 'gesetzt' : 'fehlt'}</li>
+          <li>{i.endpoints.every((e) => e.fingerprint) ? 'Zertifikat gepinnt' : 'System-CAs'} · Token <span class="mono">{i.tokenId}</span>{i.secretSet ? '' : ' · Secret fehlt'}</li>
         </ul>
       </div>
     {/if}
@@ -230,7 +233,7 @@
           <input type="password" autocomplete="new-password" required={!draft.secretSet} placeholder={draft.secretSet ? 'Unverändert lassen' : ''} bind:value={draft.secret} />
         </label>
       </div>
-      <p class="hint">Nur Leserechte nötig. Anleitung für die Tokens: README → „API-Tokens“.</p>
+      <p class="hint">Nur Leserechte nötig. <a href={docUrl('README.md#api-tokens')} target="_blank" rel="noopener noreferrer">Tokens anlegen</a></p>
 
       {#if test}
         <ul class="test small">
@@ -269,22 +272,18 @@
     gap: 16px;
     border-color: var(--accent);
   }
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    min-width: 0;
+  .view {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px 12px;
   }
-  .head strong {
-    min-width: 0;
-  }
-  .spacer {
-    flex: 1;
-  }
-  ul {
-    margin: 6px 0 0;
-    padding-left: 24px;
+  .details {
+    grid-column: 1 / -1;
+    list-style: none;
+    margin: 0;
+    padding-left: 26px;
+    overflow-wrap: anywhere;
   }
   .test {
     list-style: none;

@@ -59,28 +59,31 @@
   {#if users.length === 0}
     <p class="muted">Keine lokalen Benutzer. Anmeldung nur über OIDC oder den Reverse Proxy.</p>
   {:else}
-    <ul class="list">
+    <ul class="rows">
       {#each users as u (u.name)}
         <li>
-          <div class="who">
-            <strong>{u.name}</strong>
-            {#if self(u)}<span class="chip">du</span>{/if}
-            {#if u.env}<span class="chip" title="AUTH_LOCAL_USER, nur per Umgebung änderbar"><Icon name="lock" size={14} /> Umgebung</span>{/if}
-          </div>
-          <div class="controls">
+          <div class="row-main">
+            <div class="row-title">
+              <Icon name="user" />
+              <strong>{u.name}</strong>
+              {#if self(u)}<span class="chip small">du</span>{/if}
+              {#if u.env}<span class="chip small" title="AUTH_LOCAL_USER, nur per Umgebung änderbar"><Icon name="lock" size={12} /> Umgebung</span>{/if}
+            </div>
             <select class="role" value={u.role} disabled={disabled || busy || u.env || self(u)} onchange={(e) => setRole(u, e.currentTarget.value)} aria-label="Rolle von {u.name}">
               <option value="admin">Admin</option>
               <option value="viewer">Leser</option>
             </select>
-            {#if !u.env}
-              <button class="btn" disabled={disabled || busy} onclick={() => ((resetFor = u.name), (resetPw = ''))}><Icon name="key" /> Passwort setzen</button>
+          </div>
+          {#if !u.env}
+            <div class="row-actions">
+              <button class="btn icon" disabled={disabled || busy} onclick={() => ((resetFor = u.name), (resetPw = ''))} aria-label="Passwort von {u.name} setzen" title="Passwort setzen"><Icon name="key" /></button>
               {#if !self(u)}
                 <button class="btn danger icon" disabled={disabled || busy} onclick={() => remove(u)} aria-label="{u.name} löschen" title="Löschen"><Icon name="trash" /></button>
               {/if}
-            {/if}
-          </div>
+            </div>
+          {/if}
           {#if resetFor === u.name}
-            <form class="reset" onsubmit={reset}>
+            <form class="reset row-wide" onsubmit={reset}>
               <label class="field">
                 <span class="label">Neues Passwort für {u.name}</span>
                 <input type="password" autocomplete="new-password" minlength="12" required bind:value={resetPw} />
@@ -130,36 +133,12 @@
     flex-direction: column;
     gap: 20px;
   }
-  .list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-  .list > li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
-    padding: 10px 14px;
-  }
-  .list > li + li {
-    border-top: 1px solid var(--border);
-  }
-  .who {
-    flex: 1 1 12rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
   .role {
-    width: 9rem;
+    width: 10rem;
+    max-width: 100%;
+    margin-top: 6px;
   }
   .reset {
-    flex-basis: 100%;
     display: flex;
     flex-direction: column;
     gap: 10px;

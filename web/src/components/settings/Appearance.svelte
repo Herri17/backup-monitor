@@ -18,10 +18,7 @@
         <option value={t.id}>{t.label}{t.id === design.defaultId ? ' (Standard)' : ''}</option>
       {/each}
     </select>
-    <p class="hint">
-      Gilt nur in diesem Browser. Standard für alle ist „{defaultLabel}“{#if auth.me?.admin}, festzulegen unter „Anzeige & Bewertung“{/if}. Eigene
-      Designs bringen ihre helle und dunkle Variante mit.
-    </p>
+    <p class="hint">Gilt nur in diesem Browser. Standard für alle: „{defaultLabel}“.</p>
   </div>
 
   <fieldset class="field">
@@ -35,7 +32,7 @@
         </label>
       {/each}
     </div>
-    <p class="hint">Auch oben über das Symbol neben dem Zahnrad umschaltbar. „Automatisch“ folgt der Einstellung des Geräts.</p>
+    <p class="hint">Auch oben über das Mond-Symbol. Automatisch folgt dem Gerät.</p>
   </fieldset>
 </div>
 
@@ -87,7 +84,15 @@
     pointer-events: none;
   }
   .segmented span {
-    min-width: 0;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+  }
+  /* narrow screens: icon above the text, so "Automatisch" fits without wrapping */
+  @media (max-width: 480px) {
+    .segmented label {
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px 4px;
+      font-size: var(--fs-footnote);
+    }
   }
 </style>

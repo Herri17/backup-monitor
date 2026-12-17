@@ -22,6 +22,7 @@ import { USER_NAME, type Role, type SettingsStore, type StoredUser } from '../se
 import { DUMMY_HASH, hashPassword, verifyPassword } from './password.ts';
 import { Oidc, OidcError, type OidcPending } from './oidc.ts';
 import { readSession, signValue, verifyValue, type Session } from './session.ts';
+import { Tokens } from './tokens.ts';
 
 const FAIL_WINDOW_S = 15 * 60;
 const FAIL_MAX = 10;
@@ -29,6 +30,9 @@ export const MIN_PASSWORD = 12;
 
 /** Paths below /api that work without a session. */
 const PUBLIC_API = new Set(['/api/health', '/api/themes', '/api/auth/me', '/api/auth/login', '/api/auth/logout', '/api/setup']);
+
+/** /api/v1/x is the documented, stable name of /api/x. */
+export const apiPath = (path: string): string => (path.startsWith('/api/v1/') ? `/api/${path.slice(8)}` : path);
 
 export type FailMap = Map<string, { count: number; until: number }>;
 
@@ -42,7 +46,7 @@ export interface AuthOptions {
 export interface Principal {
   user?: string;
   admin: boolean;
-  method?: 'local' | 'oidc' | 'proxy';
+  method?: 'local' | 'oidc' | 'proxy' | 'token';
 }
 
 export class AuthError extends Error {
@@ -55,6 +59,7 @@ export class AuthError extends Error {
 
 export class Auth {
   readonly oidc: Oidc | undefined;
+  readonly tokens: Tokens;
   private readonly config: Config;
   private readonly cfg: Config['auth'];
   private readonly settings: SettingsStore;
@@ -72,6 +77,7 @@ export class Auth {
     this.now = opts.now ?? (() => Math.floor(Date.now() / 1000));
     this.fails = opts.fails ?? new Map();
     this.oidc = opts.oidc ?? (config.auth.oidc ? new Oidc(config.auth.oidc) : undefined);
+    this.tokens = new Tokens(settings, this.now);
     // __Host- cookies: only over https, only for this host, path /.
     this.cookie = this.cfg.cookieSecure ? '__Host-bm_session' : 'bm_session';
     this.pendingCookie = this.cfg.cookieSecure ? '__Host-bm_oidc' : 'bm_oidc';
@@ -131,8 +137,36 @@ export class Auth {
     return s;
   }
 
+  /** Bearer value of the request, if any. */
+  private bearer(c: Context): string | undefined {
+    const h = c.req.header('authorization');
+    const m = h ? /^Bearer\s+(\S+)$/i.exec(h) : null;
+    return m?.[1];
+  }
+
+  /**
+   * API token of the request: undefined = none sent, false = sent but invalid,
+   * otherwise the principal. Cached per request.
+   */
+  token(c: Context): Principal | false | undefined {
+    const cached = c.get('bmToken' as never) as Principal | false | undefined | null;
+    if (cached !== undefined) return cached === null ? undefined : cached;
+    const value = this.bearer(c);
+    let p: Principal | false | undefined;
+    if (value === undefined) p = undefined;
+    else {
+      const t = this.tokens.verify(value);
+      p = t ? { user: `token:${t.name}`, admin: t.role === 'admin', method: 'token' } : false;
+    }
+    c.set('bmToken' as never, (p === undefined ? null : p) as never);
+    return p;
+  }
+
   /** Who is asking, or undefined (not logged in, setup pending). */
   principal(c: Context): Principal | undefined {
+    const t = this.token(c);
+    if (t === false) return undefined;
+    if (t) return t;
     switch (this.mode()) {
       case 'login': {
         const s = this.session(c);
@@ -170,6 +204,14 @@ export class Auth {
 
   private clearSession(c: Context): void {
     deleteCookie(c, this.cookie, { path: '/', secure: this.cfg.cookieSecure });
+  }
+
+  private remote(c: Context): string {
+    try {
+      return normalizeIp(getConnInfo(c).remote.address);
+    } catch {
+      return '127.0.0.1';
+    }
   }
 
   /** Setup is only offered to clients in a private network, including every proxy hop. */
@@ -224,15 +266,44 @@ export class Auth {
   middleware(): MiddlewareHandler {
     return async (c, next) => {
       if (!c.req.path.startsWith('/api/')) return next();
+      const path = apiPath(c.req.path);
+      const token = this.token(c);
+      if (token === false) {
+        // wrong or expired token: counted like failed logins
+        const ip = this.remote(c);
+        const now = this.now();
+        const f = this.fails.get(ip);
+        const entry = f && f.until > now ? f : { count: 0, until: now + FAIL_WINDOW_S };
+        entry.count++;
+        this.fails.set(ip, entry);
+        log.warn('Ungültiger API-Token', { ip, path });
+        if (entry.count > FAIL_MAX) {
+          c.header('Retry-After', String(entry.until - now));
+          return c.json({ error: 'Zu viele Fehlversuche. Bitte später erneut versuchen.' }, 429);
+        }
+        c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
+        return c.json({ error: 'Ungültiger oder abgelaufener API-Token' }, 401);
+      }
+      if (token) {
+        // no cookies involved, so no CSRF checks; changes still need JSON and an admin token
+        if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+          const type = (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+          if (c.req.method === 'POST' && type !== 'application/json' && type !== 'application/zip' && type !== '') {
+            return c.json({ error: 'Content-Type application/json erwartet' }, 415);
+          }
+          if (!token.admin) return c.json({ error: 'Dieser Token darf nur lesen.' }, 403);
+        }
+        return next();
+      }
       if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
         if (!this.sameOrigin(c)) return c.json({ error: 'Ungültige Herkunft' }, 403);
         // Only POST can be sent cross-site as a "simple" form; PUT/DELETE always need a CORS preflight.
         const type = (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-        if (c.req.method === 'POST' && c.req.path !== '/api/auth/logout' && type !== 'application/json' && type !== 'application/zip') {
+        if (c.req.method === 'POST' && path !== '/api/auth/logout' && type !== 'application/json' && type !== 'application/zip') {
           return c.json({ error: 'Content-Type application/json erwartet' }, 415);
         }
       }
-      if (PUBLIC_API.has(c.req.path)) return next();
+      if (PUBLIC_API.has(path)) return next();
       const mode = this.mode();
       if (mode === 'setup') return c.json({ error: 'Ersteinrichtung erforderlich', setup: true }, 401);
       if (mode !== 'login') return next();
@@ -392,12 +463,13 @@ export class Auth {
       return c.json({ ok: true });
     });
 
+    // users are managed in the browser only, not with API tokens
     const admin = (c: Context): Principal | undefined => {
       const p = this.principal(c);
-      return p?.admin ? p : undefined;
+      return p?.admin && p.method !== 'token' ? p : undefined;
     };
 
-    app.post('/api/users', async (c) => {
+    app.on('POST', ['/api/users', '/api/v1/users'], async (c) => {
       const p = admin(c);
       if (!p) return c.json({ error: 'Nur für Admins' }, 403);
       const b = await body(c);
@@ -410,11 +482,11 @@ export class Auth {
       return c.json({ users: this.users() });
     });
 
-    app.put('/api/users/:name', async (c) => {
+    app.on('PUT', ['/api/users/:name', '/api/v1/users/:name'], async (c) => {
       const p = admin(c);
       if (!p) return c.json({ error: 'Nur für Admins' }, 403);
       const b = await body(c);
-      const name = c.req.param('name');
+      const name = c.req.param('name') ?? '';
       try {
         await this.updateUser(p, name, { role: b.role, password: b.password });
       } catch (e) {
@@ -424,10 +496,10 @@ export class Auth {
       return c.json({ users: this.users() });
     });
 
-    app.delete('/api/users/:name', (c) => {
+    app.on('DELETE', ['/api/users/:name', '/api/v1/users/:name'], (c) => {
       const p = admin(c);
       if (!p) return c.json({ error: 'Nur für Admins' }, 403);
-      const name = c.req.param('name');
+      const name = c.req.param('name') ?? '';
       try {
         this.deleteUser(p, name);
       } catch (e) {

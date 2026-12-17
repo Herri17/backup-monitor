@@ -1,5 +1,25 @@
 # Änderungen
 
+## v3.2.0 (2026-12-17)
+
+- **API:** alle Daten unter `/api/v1/`, abgesichert mit API-Tokens
+  (Einstellungen → API). Rechte „Nur lesen“ und „Lesen und Ändern“, optional
+  mit Ablauf, nur einmal angezeigt, nur als Hash gespeichert, widerrufbar. Mit
+  Token auch direkt am Reverse Proxy vorbei erreichbar. Neu: `/api/v1/summary`
+  (Ampel für Dashboards), `/metrics` (Prometheus), `/api/v1/openapi.json`,
+  `POST /api/v1/refresh`. Doku: `docs/api.md`.
+- **Benachrichtigungen:** Telegram, E-Mail und Webhooks (eigenes JSON, Discord,
+  Slack, Teams, Home Assistant) für „Job fehlgeschlagen“, „Backup veraltet“,
+  „Quelle nicht erreichbar“ und eine tägliche Zusammenfassung. Einmal pro
+  Problem mit Entwarnung, Task-Log optional, Texte mit Platzhaltern anpassbar,
+  Test-Knopf. Doku: `docs/notifications.md`.
+- **Einstellungen:** jeder Abschnitt und jedes Feld verlinkt seine Doku
+  (`docs/settings.md`), kürzere Hilfetexte. Einheiten stehen im Feld, Erweitert
+  ist gruppiert. Auf dem Handy stehen Bearbeiten (nur Stift) und Löschen immer
+  an derselben Stelle, „Automatisch“ bricht nicht mehr um, Datei-Auswahl für
+  Designs als Knopf, keine verwirrenden Kennzeichen mehr bei eigenen Designs.
+- **Lizenz:** MIT.
+
 ## v3.1.0 (2026-12-17)
 
 - **Oberfläche nach den Apple HIG** (wie PrintQueue): alle Bedienelemente

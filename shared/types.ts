@@ -255,7 +255,7 @@ export interface AuthMeResponse {
   authenticated: boolean;
   user?: string;
   admin?: boolean;
-  method?: 'local' | 'oidc' | 'proxy';
+  method?: 'local' | 'oidc' | 'proxy' | 'token';
   /** Setup mode: this client may create the admin (private network). */
   setupAllowed?: boolean;
   methods: {
@@ -281,6 +281,12 @@ export interface SettingsField {
   default?: string;
   /** Shown under "Erweitert" of its section. */
   advanced?: boolean;
+  /** Unit shown inside the field, e.g. "Sekunden". */
+  unit?: string;
+  /** Sub-heading inside the section; consecutive fields with the same group share it. */
+  group?: string;
+  /** Documentation: file in docs/ plus anchor, e.g. "settings.md#veraltet-nach". */
+  doc?: string;
 }
 
 export interface SettingsFieldState extends SettingsField {
@@ -381,4 +387,41 @@ export interface FingerprintResult {
   issuer?: string;
   validTo?: string;
   selfSigned: boolean;
+}
+
+// ---- API tokens ----
+
+export interface ApiTokenInfo {
+  id: string;
+  name: string;
+  /** read: all GET endpoints; admin: also settings, notifications, refresh. */
+  role: 'read' | 'admin';
+  created: number;
+  expires?: number;
+  lastUsed?: number;
+}
+
+export interface ApiTokensResponse {
+  tokens: ApiTokenInfo[];
+}
+
+export interface ApiTokenCreated extends ApiTokensResponse {
+  /** Shown exactly once. */
+  token: string;
+  info: ApiTokenInfo;
+}
+
+/** GET /api/v1/summary: traffic light for dashboards. */
+export interface SummaryResponse {
+  /** ok: nothing to do; warning: warnings or partly stale data; error: failed job, stale guest or source down. */
+  status: 'ok' | 'warning' | 'error';
+  generatedAt: number;
+  sources: { total: number; ok: number; down: number };
+  guests: { total: number } & Record<GuestHealth, number>;
+  jobs: { total: number } & Record<RunState, number>;
+  running: number;
+  orphans: number;
+  /** Newest snapshot of any guest. */
+  lastBackup?: number;
+  problems: { type: 'source' | 'job' | 'guest'; severity: 'warning' | 'error'; text: string }[];
 }

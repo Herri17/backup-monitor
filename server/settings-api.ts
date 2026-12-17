@@ -38,6 +38,7 @@ import {
 } from './settings-schema.ts';
 import { THEME_FILES, THEME_ID, MAX_THEME_FILE } from './themes.ts';
 import { readZip, ZipError } from './zip.ts';
+import { v } from './api.ts';
 
 const MAX_ZIP = 2 * 1024 * 1024;
 
@@ -275,9 +276,9 @@ export function registerSettings(app: Hono, rt: Runtime, clientIp: (c: Context) 
     throw new BadRequest('Ungültige Anfrage');
   };
 
-  app.get('/api/settings', (c) => run(c, () => settingsView(rt, clientIp(c))));
+  app.on('GET', v('/api/settings'), (c) => run(c, () => settingsView(rt, clientIp(c))));
 
-  app.put('/api/settings', (c) =>
+  app.on('PUT', v('/api/settings'), (c) =>
     run(c, async () => {
       const u = (await json(c)) as SettingsUpdate;
       if (!rt.store.writable()) throw new BadRequest(`${rt.store.dir} ist nicht beschreibbar. Volume für DATA_DIR einhängen.`, 500);
@@ -307,9 +308,9 @@ export function registerSettings(app: Hono, rt: Runtime, clientIp: (c: Context) 
     }),
   );
 
-  app.post('/api/settings/test', (c) => run(c, async () => testInstance(rt, (await json(c)) as unknown as InstanceTestRequest)));
+  app.on('POST', v('/api/settings/test'), (c) => run(c, async () => testInstance(rt, (await json(c)) as unknown as InstanceTestRequest)));
 
-  app.post('/api/settings/fingerprint', (c) =>
+  app.on('POST', v('/api/settings/fingerprint'), (c) =>
     run(c, async () => {
       const b = await json(c);
       return fingerprint(str(b.url, 'URL', 300));
@@ -317,7 +318,7 @@ export function registerSettings(app: Hono, rt: Runtime, clientIp: (c: Context) 
   );
 
   const zipLimit = bodyLimit({ maxSize: MAX_ZIP, onError: (c) => c.json({ error: 'Archiv größer als 2 MB' }, 413) });
-  app.post('/api/themes/upload', zipLimit, (c) =>
+  app.on('POST', v('/api/themes/upload'), zipLimit, (c) =>
     run(c, async () => {
       const id = c.req.query('id') ?? '';
       if (!THEME_ID.test(id)) throw new BadRequest('Name: a-z, 0-9 und -, höchstens 40 Zeichen');
@@ -337,9 +338,9 @@ export function registerSettings(app: Hono, rt: Runtime, clientIp: (c: Context) 
     }),
   );
 
-  app.delete('/api/themes/:id', (c) =>
+  app.on('DELETE', v('/api/themes/:id'), (c) =>
     run(c, () => {
-      const id = c.req.param('id');
+      const id = c.req.param('id') ?? '';
       try {
         rt.built.themes.remove(id);
       } catch (e) {

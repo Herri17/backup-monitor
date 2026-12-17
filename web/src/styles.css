@@ -319,10 +319,125 @@ select[aria-invalid='true'] {
 .field > .label {
   font-weight: 500;
 }
-.field .hint {
+.hint {
   font-size: var(--fs-footnote);
   color: var(--text-muted);
   margin: 0;
+}
+/* label row with an optional link to the documentation on the right */
+.label-row {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.doc-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-h);
+  min-height: var(--control-h);
+  margin: calc((var(--control-h) - 1.5em) / -2) 0;
+  margin-left: auto;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+}
+.doc-link:hover {
+  color: var(--accent-strong);
+  background: var(--surface-2);
+}
+/* number with its unit inside the field, e.g. "60 Sekunden" */
+.unit-input {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.unit-input > input {
+  flex: 1;
+  padding-right: calc(var(--unit-w, 6ch) + 20px);
+}
+.unit-input > .unit {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: var(--fs-sub);
+  pointer-events: none;
+}
+/* list rows: content left, actions always at the same place on the right */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+.rows > li + li {
+  border-top: 1px solid var(--border);
+}
+.row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: calc((var(--control-h) - 1.5em) / 2);
+}
+.row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.row-title > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.row-wide {
+  grid-column: 1 / -1;
+}
+/* file picker: a button plus the chosen file name */
+.file-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.file-pick input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.file-pick label.btn:has(input:focus-visible) {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+.file-pick .file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: var(--fs-sub);
+}
+textarea {
+  resize: vertical;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-sub);
 }
 /* a row of controls that wraps instead of overflowing */
 .controls {

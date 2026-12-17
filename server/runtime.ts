@@ -18,6 +18,9 @@ import { log, setLogLevel } from './log.ts';
 import { createMockSources } from './mock/mock.ts';
 import { Service } from './service.ts';
 import { registerSettings } from './settings-api.ts';
+import { registerPublic } from './public-api.ts';
+import { registerNotify } from './notify/api.ts';
+import { Notifier } from './notify/engine.ts';
 import type { SettingsStore } from './settings.ts';
 import { Themes } from './themes.ts';
 
@@ -56,6 +59,8 @@ export class Runtime {
   private conn = new Map<string, string>();
   /** Saved values were invalid at start: running with the environment only. */
   configError: string | undefined;
+  /** Survives reloads; reads the current service and config on every round. */
+  readonly notifier: Notifier;
 
   constructor(opts: RuntimeOptions) {
     this.env = opts.env;
@@ -64,6 +69,7 @@ export class Runtime {
     this.key = opts.sessionKey;
     this.collect = opts.collect ?? true;
     this.oidcFactory = opts.oidcFactory;
+    this.notifier = new Notifier({ store: this.store, dataDir: this.store.dir, service: () => this.built.service, config: () => this.built.config });
   }
 
   get built(): Built {
@@ -101,6 +107,7 @@ export class Runtime {
       log.error(`Gespeicherte Einstellungen ungültig, starte nur mit den Umgebungsvariablen: ${e.message}`);
     }
     this.swap(config);
+    if (this.collect) this.notifier.start();
   }
 
   /** Rebuild from the saved settings, e.g. after a change in the UI. */
@@ -112,6 +119,7 @@ export class Runtime {
   }
 
   stop(): void {
+    this.notifier.stop();
     this.current?.collector.stop();
   }
 
@@ -166,7 +174,11 @@ export class Runtime {
     const themes = new Themes(join(this.staticDir, 'themes'), config.themesDir, config.theme, Date.now, join(config.dataDir, 'themes'));
     const oidc = config.auth.oidc && this.oidcFactory ? this.oidcFactory(config.auth.oidc) : undefined;
     const auth = new Auth(config, this.store, this.key, { fails: this.fails, ...(oidc ? { oidc } : {}) });
-    const app = createApp(config, service, this.staticDir, themes, auth, (a, clientIp) => registerSettings(a, this, clientIp));
+    const app = createApp(config, service, this.staticDir, themes, auth, (a, clientIp) => {
+      registerSettings(a, this, clientIp);
+      registerPublic(a, this);
+      registerNotify(a, this);
+    });
     const previous = this.current;
     this.current = { config, collector, service, themes, auth, app };
     previous?.collector.stop();

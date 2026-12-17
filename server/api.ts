@@ -11,7 +11,7 @@ import type { Config } from './config.ts';
 import { log } from './log.ts';
 import { LookupError, type Service } from './service.ts';
 import type { Themes } from './themes.ts';
-import type { Auth } from './auth/auth.ts';
+import { apiPath, type Auth } from './auth/auth.ts';
 import { isLoopback, normalizeIp } from './net.ts';
 
 const STATES: RunState[] = ['running', 'ok', 'warning', 'error', 'unknown'];
@@ -28,6 +28,9 @@ function int(value: string | undefined, fallback: number, min: number, max: numb
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
+
+/** A route under /api and under its documented, stable name /api/v1. */
+export const v = (path: string): string[] => [path, path.replace(/^\/api\//, '/api/v1/')];
 
 /** Extra routes registered before the /api/* catch-all (settings page). */
 export type ApiExtension = (app: Hono, clientIp: (c: Context) => string) => void;
@@ -51,11 +54,13 @@ export function createApp(config: Config, service: Service, staticDir: string, t
 
   // Only the reverse proxy (with its own login) and loopback may talk to us,
   // otherwise that login could be bypassed via http://<host-ip>:8080.
+  // API clients with a valid token may also connect directly (dashboards, Prometheus).
   app.use('*', async (c, next) => {
-    if (c.req.path === '/api/health') return next();
+    if (apiPath(c.req.path) === '/api/health') return next();
     if (config.trustedProxies.length === 0) return next();
     const ip = normalizeIp(getConnInfo(c).remote.address);
     if (isLoopback(ip) || config.trustedProxies.includes(ip)) return next();
+    if ((c.req.path.startsWith('/api/') || c.req.path === '/metrics') && auth.token(c)) return next();
     log.debug('Zugriff abgewiesen', { ip, path: c.req.path });
     return c.text('Zugriff nur über den Reverse Proxy.', 403);
   });
@@ -93,23 +98,23 @@ export function createApp(config: Config, service: Service, staticDir: string, t
     }
   };
 
-  app.get('/api/health', (c) => c.json({ ok: true }));
+  app.on('GET', v('/api/health'), (c) => c.json({ ok: true }));
 
-  app.get('/api/themes', (c) => c.json(themes.list()));
+  app.on('GET', v('/api/themes'), (c) => c.json(themes.list()));
 
   auth.register(app, clientIp);
   extend?.(app, clientIp);
 
-  app.get('/api/status', (c) => handle(c, () => service.status(user(c))));
+  app.on('GET', v('/api/status'), (c) => handle(c, () => service.status(user(c))));
 
-  app.get('/api/jobs', (c) =>
+  app.on('GET', v('/api/jobs'), (c) =>
     handle(c, () => {
       const m = service.model();
       return { generatedAt: m.generatedAt, jobs: m.jobs, running: m.running, datastores: m.datastores };
     }),
   );
 
-  app.get('/api/tasks', (c) =>
+  app.on('GET', v('/api/tasks'), (c) =>
     handle(c, () => {
       const m = service.model();
       const q = c.req.query();
@@ -144,7 +149,7 @@ export function createApp(config: Config, service: Service, staticDir: string, t
     }),
   );
 
-  app.get('/api/log', (c) =>
+  app.on('GET', v('/api/log'), (c) =>
     handle(c, () => {
       const { source, instance, upid } = c.req.query();
       if ((source !== 'pve' && source !== 'pbs') || !instance || !upid?.startsWith('UPID:') || upid.length > 400) {
@@ -154,14 +159,14 @@ export function createApp(config: Config, service: Service, staticDir: string, t
     }),
   );
 
-  app.get('/api/guests', (c) =>
+  app.on('GET', v('/api/guests'), (c) =>
     handle(c, () => {
       const m = service.model();
       return { generatedAt: m.generatedAt, guests: m.guests };
     }),
   );
 
-  app.get('/api/guests/:instance/:vmid/snapshots', (c) =>
+  app.on('GET', v('/api/guests/:instance/:vmid/snapshots'), (c) =>
     handle(c, () => {
       const m = service.model();
       const vmid = Number(c.req.param('vmid'));
@@ -172,22 +177,23 @@ export function createApp(config: Config, service: Service, staticDir: string, t
     }),
   );
 
-  app.get('/api/groups/:type/:id/snapshots', (c) =>
+  app.on('GET', v('/api/groups/:type/:id/snapshots'), (c) =>
     handle(c, () => {
       const m = service.model();
-      const { type, id } = c.req.param();
+      const type = c.req.param('type') ?? '';
+      const id = c.req.param('id') ?? '';
       return { generatedAt: m.generatedAt, snapshots: m.snapshotsByGroup.get(`${type}/${id}`) ?? [] };
     }),
   );
 
-  app.get('/api/orphans', (c) =>
+  app.on('GET', v('/api/orphans'), (c) =>
     handle(c, () => {
       const m = service.model();
       return { generatedAt: m.generatedAt, orphans: m.orphans };
     }),
   );
 
-  app.get('/api/notes', (c) =>
+  app.on('GET', v('/api/notes'), (c) =>
     handle(c, async () => {
       const { pbs, store, ns = '', type, id, time } = c.req.query();
       if (!pbs || !store || !type || !id || !time || !/^\d+$/.test(time)) throw new LookupError('Ungültige Anfrage', 400);

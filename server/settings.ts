@@ -20,6 +20,19 @@ export interface StoredUser {
   role: Role;
 }
 
+export type TokenRole = 'read' | 'admin';
+
+/** API token (Authorization: Bearer bmt_<id>_<secret>). Only the SHA-256 of the full token is stored. */
+export interface StoredToken {
+  id: string;
+  name: string;
+  role: TokenRole;
+  hash: string;
+  created: number;
+  expires?: number;
+  lastUsed?: number;
+}
+
 export interface Settings {
   /** Local login (user + password) allowed. Only effective when OIDC is configured. */
   localLoginEnabled: boolean;
@@ -27,11 +40,33 @@ export interface Settings {
   /** Encrypted values ("v1.<iv>.<tag>.<data>", base64url). */
   secrets: Record<string, string>;
   users: StoredUser[];
+  apiTokens: StoredToken[];
+  /** Notification channels and rules; validated in notify/config.ts. */
+  notifications: unknown;
 }
 
 export const USER_NAME = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/;
 
-const empty = (): Settings => ({ localLoginEnabled: true, values: {}, secrets: {}, users: [] });
+const empty = (): Settings => ({ localLoginEnabled: true, values: {}, secrets: {}, users: [], apiTokens: [], notifications: undefined });
+
+function tokens(v: unknown): StoredToken[] {
+  if (!Array.isArray(v)) return [];
+  const out: StoredToken[] = [];
+  for (const t of v as Partial<StoredToken>[]) {
+    if (typeof t?.id !== 'string' || !/^[0-9a-f]{8}$/.test(t.id) || typeof t.hash !== 'string' || !/^[0-9a-f]{64}$/.test(t.hash)) continue;
+    if (out.some((o) => o.id === t.id)) continue;
+    out.push({
+      id: t.id,
+      name: typeof t.name === 'string' ? t.name.slice(0, 60) : t.id,
+      role: t.role === 'admin' ? 'admin' : 'read',
+      hash: t.hash,
+      created: typeof t.created === 'number' ? t.created : 0,
+      ...(typeof t.expires === 'number' ? { expires: t.expires } : {}),
+      ...(typeof t.lastUsed === 'number' ? { lastUsed: t.lastUsed } : {}),
+    });
+  }
+  return out;
+}
 
 function strings(v: unknown): Record<string, string> {
   const out: Record<string, string> = {};
@@ -61,6 +96,8 @@ export function parseSettings(raw: unknown): Settings {
   s.values = strings(r.values);
   s.secrets = strings(r.secrets);
   s.users = users(r.users);
+  s.apiTokens = tokens(r.apiTokens);
+  if (r.notifications && typeof r.notifications === 'object') s.notifications = r.notifications;
   return s;
 }
 
