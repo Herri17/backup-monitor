@@ -12,8 +12,10 @@ Tokens haben Audit-Rollen, und er startet, stoppt oder ändert nichts.
 
 - [Schnellstart](#schnellstart)
 - [Funktionen](#funktionen)
-- [API-Tokens](#api-tokens)
-- [Einstellungen](#einstellungen)
+- [API-Tokens](#api-tokens) (für Proxmox)
+- [Einstellungen](#einstellungen) · ausführlich: [docs/settings.md](docs/settings.md)
+- [Benachrichtigungen](#benachrichtigungen) · ausführlich: [docs/notifications.md](docs/notifications.md)
+- [API und Dashboards](#api-und-dashboards) · ausführlich: [docs/api.md](docs/api.md)
 - [Anmeldung](#anmeldung) · ausführlich: [docs/auth.md](docs/auth.md)
 - [Designs](#designs) · ausführlich: [docs/themes.md](docs/themes.md)
 - [Update und Rollback](#update-und-rollback)
@@ -83,6 +85,13 @@ Sync-Job) und Notiz.
 **Fehlertoleranz**: Ist eine Instanz nicht erreichbar, bleiben ihre letzten
 Daten sichtbar und ein Banner nennt Instanz, Fehler und Stand. Fällt ein
 PVE-Node aus, fragt der Monitor den nächsten.
+
+**Benachrichtigungen**: Telegram, E-Mail und Webhooks (eigenes JSON, Discord,
+Slack, Teams, Home Assistant) bei fehlgeschlagenen Jobs, veralteten Backups und
+nicht erreichbaren Quellen, mit Entwarnung und täglicher Zusammenfassung.
+
+**API**: REST unter `/api/v1/` mit API-Tokens, Ampel-Endpunkt für Dashboards,
+Prometheus-Metriken unter `/metrics`, OpenAPI-Beschreibung.
 
 **Darstellung**: Designs `neutral` und `bogerpass` plus eigene, hell und
 dunkel. Status immer mit Icon und Text. Responsiv bis Smartphone. Oberfläche
@@ -172,6 +181,8 @@ Alles, was der Monitor kennt, lässt sich als Admin in der Oberfläche einstelle
 | Proxmox | PVE- und PBS-Instanzen: Endpunkte, Fingerprints, Tokens, Verbindungstest |
 | Zugriff & Anmeldung | erlaubte Quell-IPs (Reverse Proxy), öffentliche Adresse, Sitzungsdauer, OIDC, lokale Anmeldung an/aus |
 | Benutzer | lokale Benutzer mit Rolle Admin oder Leser |
+| Benachrichtigungen | Kanäle (Telegram, E-Mail, Webhook), Regeln, Texte |
+| API | API-Tokens für Dashboards, Skripte und Prometheus |
 | Anzeige & Bewertung | Standard-Design, Zeitzonen, Fußzeile, „veraltet nach“, Ausnahmen je Gast, Historie |
 | Darstellung | Design und Hell/Dunkel für diesen Browser (auch für Leser) |
 | Eigene Designs | eigene Designs als ZIP hochladen und löschen |
@@ -182,7 +193,7 @@ Gespeichert wird in `/data/settings.json` (Volume nötig, siehe `compose.yaml`).
 Änderungen gelten sofort, ohne Neustart. Ungültige Werte lehnt der Monitor beim
 Speichern mit Begründung ab.
 
-**Secrets** (Token-Secrets, OIDC-Client-Secret) liegen dort mit AES-256-GCM
+**Secrets** (Token-Secrets, OIDC-Client-Secret, Bot-Token, SMTP-Passwort, Webhook-URLs) liegen dort mit AES-256-GCM
 verschlüsselt. Der Schlüssel ist `/data/settings.key` (wird erzeugt) oder
 `SETTINGS_KEY` (mindestens 32 Zeichen), dann liegt er nicht neben den Daten.
 Die Oberfläche zeigt Secrets nie an, nur „gesetzt“, und erlaubt Ersetzen oder
@@ -240,6 +251,30 @@ gesperrt.
 Einstellungen beim Start ungültig (z. B. nach einer Änderung an den Variablen),
 startet der Monitor nur mit den Variablen und zeigt den Fehler in den
 Einstellungen an.
+
+## Benachrichtigungen
+
+Einstellungen → Benachrichtigungen. Je Kanal wählbar, welche Ereignisse er
+bekommt und ob das Task-Log angehängt wird. Jedes Problem wird einmal gemeldet,
+dazu eine Entwarnung, sobald es behoben ist. Texte mit Platzhaltern lassen sich
+anpassen. Anleitung für Telegram, E-Mail, Webhooks und Home Assistant:
+[docs/notifications.md](docs/notifications.md).
+
+## API und Dashboards
+
+Einstellungen → API → Token anlegen (nur lesen oder lesen und ändern), dann:
+
+```bash
+curl -H "Authorization: Bearer bmt_…" https://monitor.example.com/api/v1/summary
+```
+
+- `/api/v1/summary`: Ampel mit Zählern und Problemen, z. B. für Homepage oder
+  einen REST-Sensor in Home Assistant
+- `/metrics`: Prometheus/Grafana
+- `/api/v1/openapi.json`: alle Endpunkte
+
+Mit Token geht der Zugriff auch direkt am Reverse Proxy vorbei. Alles Weitere:
+[docs/api.md](docs/api.md).
 
 ## Anmeldung
 

@@ -2,6 +2,7 @@
   // Form for a group of settings fields. Only changed values are sent.
   // Locked fields (set in the environment) are shown read-only.
   import type { SettingsFieldState } from '../../../../shared/types.ts';
+  import DocLink from '../DocLink.svelte';
   import Icon from '../Icon.svelte';
 
   let {
@@ -41,7 +42,11 @@
       if (f.kind === 'secret') {
         if (removeSecret[f.key]) out[f.key] = null;
         else if (editSecret[f.key] && draft[f.key]) out[f.key] = draft[f.key]!;
-      } else if ((draft[f.key] ?? '') !== f.value) out[f.key] = draft[f.key]?.trim() ? draft[f.key]!.trim() : null;
+      } else {
+        // number inputs bind numbers (or null when empty)
+        const v = String(draft[f.key] ?? '').trim();
+        if (v !== f.value) out[f.key] = v || null;
+      }
     }
     return out;
   }
@@ -63,12 +68,13 @@
   }
 </script>
 
-{#snippet field(f: SettingsFieldState)}
+{#snippet field(f: SettingsFieldState, prev?: SettingsFieldState)}
   <div class="field" class:locked={f.locked}>
-    <label class="label" for="f-{f.key}">
-      {f.label}
+    <div class="label-row">
+      <label class="label" for="f-{f.key}">{f.label}</label>
       {#if f.locked}<span class="chip small" title="Per Umgebungsvariable {f.key} festgelegt, nur dort änderbar"><Icon name="lock" size={12} /> Umgebung</span>{/if}
-    </label>
+      {#if f.doc && f.doc !== prev?.doc}<DocLink doc={f.doc} label="Hilfe zu „{f.label}“" />{/if}
+    </div>
     {#if f.kind === 'secret'}
       {#if f.locked}
         <p class="small muted">{f.secretSet ? 'Gesetzt (Umgebung)' : 'Nicht gesetzt'}</p>
@@ -96,31 +102,46 @@
         {#if !f.options?.some((o) => o.value === draft[f.key])}<option value={draft[f.key] ?? ''}>{draft[f.key] || `Standard (${f.default ?? '–'})`}</option>{/if}
         {#each f.options ?? [] as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
       </select>
+    {:else if f.unit}
+      <div class="unit-input" style="--unit-w: {f.unit.length}ch">
+        <input
+          id="f-{f.key}"
+          type="number"
+          inputmode="numeric"
+          min={f.min}
+          max={f.max}
+          placeholder={f.default ?? ''}
+          disabled={disabled || f.locked}
+          bind:value={draft[f.key]}
+        />
+        <span class="unit" aria-hidden="true">{f.unit}</span>
+      </div>
     {:else}
       <input
         id="f-{f.key}"
         type={f.kind === 'number' ? 'number' : 'text'}
         min={f.min}
         max={f.max}
-        placeholder={f.placeholder ?? (f.default ? `Standard: ${f.default}` : '')}
+        placeholder={f.placeholder ?? f.default ?? ''}
         disabled={disabled || f.locked}
         bind:value={draft[f.key]}
       />
     {/if}
     {#if f.help || f.kind === 'list'}
-      <p class="hint">
-        {f.help ?? ''}{f.kind === 'list' ? ' Mehrere Werte mit Komma trennen.' : ''}
-      </p>
+      <p class="hint">{[f.help, f.kind === 'list' ? 'Mehrere mit Komma trennen.' : ''].filter(Boolean).join(' ')}</p>
     {/if}
   </div>
 {/snippet}
 
 <form onsubmit={save}>
-  {#each basic as f (f.key)}{@render field(f)}{/each}
+  {#each basic as f, i (f.key)}
+    {#if f.group && f.group !== basic[i - 1]?.group}<h3 class="group">{f.group}</h3>{/if}
+    {@render field(f, basic[i - 1])}
+  {/each}
   {#if advanced.length}
     <details>
       <summary>Erweitert</summary>
-      {#each advanced as f (f.key)}{@render field(f)}{/each}
+      {#each advanced as f, i (f.key)}{@render field(f, advanced[i - 1])}{/each}
     </details>
   {/if}
   <div class="actions">
@@ -138,10 +159,16 @@
     max-width: 640px;
   }
   .label {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 8px;
+    font-weight: 500;
+  }
+  .group {
+    margin: 8px 0 -6px;
+    font-size: var(--fs-sub);
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .group:first-child {
+    margin-top: 0;
   }
   .secret {
     display: flex;
