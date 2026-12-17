@@ -32,7 +32,7 @@ COPY shared ./shared
 COPY mock/fixtures ./mock/fixtures
 COPY --from=build /app/dist/web ./dist/web
 
-# /data: settings and session key (volume, only needed with own login)
+# /data: settings, users, uploaded themes and keys (mount a volume, see compose.yaml)
 # /themes: custom designs (read-only volume, optional)
 RUN mkdir -p /data /themes && chown node:node /data
 

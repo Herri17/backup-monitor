@@ -121,20 +121,6 @@
     gap: 6px;
     margin: 4px 0 8px;
   }
-  .toggle {
-    border: 1px solid var(--border);
-    background: var(--surface);
-    border-radius: 999px;
-    padding: 2px 10px;
-    font-size: 0.8rem;
-    cursor: pointer;
-    min-height: 28px;
-  }
-  .toggle[aria-pressed='true'] {
-    border-color: var(--accent-strong);
-    background: color-mix(in srgb, var(--accent-strong) 12%, var(--surface));
-    font-weight: 600;
-  }
   .snaps {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -150,7 +136,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 0.78rem;
+    font-size: var(--fs-footnote);
   }
   .copy {
     margin: 0 4px 4px 0;
@@ -165,7 +151,7 @@
     border-radius: var(--radius-sm);
     white-space: pre-wrap;
     font: inherit;
-    font-size: 0.85rem;
+    font-size: var(--fs-footnote);
     overflow-wrap: anywhere;
   }
   .err {

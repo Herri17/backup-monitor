@@ -1,6 +1,27 @@
 /* Layout and components. Colours, fonts, radii and shadows are CSS variables
    from the active theme (/theme.css or /theme/<id>/theme.css, see
-   docs/themes.md). Nothing here may use a literal colour. */
+   docs/themes.md). Nothing here may use a literal colour.
+
+   Apple Human Interface Guidelines (as in PrintQueue):
+   - every control is at least 44 × 44 px (--control-h)
+   - body text, fields and buttons 17 px, nothing below 12 px; only the sizes
+     of the scale below (tests/hig.test.ts checks this)
+   - fields and dropdowns share one height, fill their column and never
+     overflow their box; long values wrap
+   - Reduce Motion and Increase Contrast apply globally */
+
+:root {
+  --fs-caption: 0.75rem; /* 12, caption */
+  --fs-footnote: 0.8125rem; /* 13, footnote */
+  --fs-sub: 0.9375rem; /* 15, subheadline: tables, meta lines */
+  --fs-body: 1.0625rem; /* 17, body, fields, buttons */
+  --fs-title3: 1.25rem; /* 20 */
+  --fs-title2: 1.375rem; /* 22 */
+  --fs-title1: 1.75rem; /* 28 */
+  --control-h: 2.75rem; /* 44 */
+  --gutter: 16px;
+  --tabbar-h: 3.5rem;
+}
 
 *,
 *::before,
@@ -10,13 +31,14 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  overflow-wrap: break-word;
 }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 15px/1.5 var(--font);
+  font: var(--fs-body) / 1.4 var(--font);
   font-variant-numeric: tabular-nums;
 }
 
@@ -37,11 +59,14 @@ h3 {
   margin: 0;
   font-weight: 600;
 }
+h1 {
+  font-size: var(--fs-title2);
+}
 h2 {
-  font-size: 1.05rem;
+  font-size: var(--fs-title3);
 }
 h3 {
-  font-size: 0.95rem;
+  font-size: var(--fs-body);
 }
 
 button {
@@ -53,11 +78,12 @@ button {
   color: var(--text-muted);
 }
 .small {
-  font-size: 0.85rem;
+  font-size: var(--fs-footnote);
 }
 .mono {
   font-family: var(--font-mono);
-  font-size: 0.85em;
+  font-size: max(0.9em, var(--fs-caption));
+  overflow-wrap: anywhere;
 }
 .nowrap {
   white-space: nowrap;
@@ -71,6 +97,26 @@ button {
   white-space: nowrap;
 }
 
+/* page container, inside the safe area (notch, home indicator) */
+.wrap {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-left: max(var(--gutter), env(safe-area-inset-left));
+  padding-right: max(var(--gutter), env(safe-area-inset-right));
+}
+
+/* boxes never grow wider than their column */
+.card,
+form,
+fieldset,
+label,
+section {
+  min-width: 0;
+}
+fieldset {
+  margin: 0;
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -78,17 +124,25 @@ button {
   box-shadow: var(--shadow);
 }
 
+/* ---- buttons ---- */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   border: 1px solid var(--border);
   background: var(--surface);
+  color: var(--text);
   border-radius: var(--radius-sm);
-  padding: 5px 10px;
+  padding: 0 14px;
+  min-height: var(--control-h);
+  min-width: var(--control-h);
   cursor: pointer;
-  font-size: 0.875rem;
-  min-height: 32px;
+  font-size: var(--fs-body);
+  line-height: 1.2;
+  text-decoration: none;
+  text-align: center;
+  max-width: 100%;
 }
 .btn:hover {
   border-color: var(--accent);
@@ -100,9 +154,57 @@ button {
 .btn.ghost:hover {
   border-color: var(--border);
 }
+/* icon only: a 44 px square */
+.btn.icon {
+  padding: 0;
+  width: var(--control-h);
+}
+.btn.primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+}
+.btn.danger {
+  color: var(--err);
+}
+.btn.danger:hover {
+  border-color: var(--err);
+}
+.btn.danger.filled {
+  background: var(--err);
+  border-color: var(--err);
+  color: var(--on-accent);
+}
+.btn.wide {
+  width: 100%;
+}
 .btn[disabled] {
   opacity: 0.5;
   cursor: default;
+}
+
+/* on/off filter buttons (History, Guests, Snapshots) */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h);
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--fs-sub);
+}
+.toggle:hover {
+  border-color: var(--accent);
+}
+.toggle[aria-pressed='true'] {
+  color: var(--text);
+  border-color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent-strong) 12%, var(--surface));
+  font-weight: 600;
 }
 
 .chip {
@@ -112,38 +214,175 @@ button {
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 1px 8px;
-  font-size: 0.8rem;
+  font-size: var(--fs-footnote);
   background: var(--surface-2);
   white-space: nowrap;
 }
 
-input[type='search'],
-select {
+/* ---- fields: one height, one look, never wider than their box ---- */
+input:not([type='checkbox'], [type='radio'], [type='file']),
+select,
+textarea {
   font: inherit;
+  font-size: var(--fs-body);
   color: var(--text);
-  background: var(--surface);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 5px 10px;
-  min-height: 34px;
+  padding: 0 12px;
+  min-height: var(--control-h);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+textarea {
+  padding: 10px 12px;
+  min-height: 6rem;
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 36px;
+  text-overflow: ellipsis;
+  /* chevron from two gradients, so it follows the theme colours */
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 18px) 50%,
+    calc(100% - 13px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+input[type='file'] {
+  font-size: var(--fs-sub);
+  min-height: var(--control-h);
+  max-width: 100%;
+  min-width: 0;
+}
+input[type='file']::file-selector-button {
+  font: inherit;
+  min-height: var(--control-h);
+  margin-right: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+input[type='checkbox'],
+input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent-strong);
+}
+/* the surrounding label is the 44 px target */
+label:has(> input[type='checkbox'], > input[type='radio']) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control-h);
+  cursor: pointer;
+}
+summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  cursor: pointer;
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background-color: var(--surface-2);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+input[aria-invalid='true'],
+select[aria-invalid='true'] {
+  border-color: var(--err);
 }
 
-/* tables: become stacked cards on small screens (see .stack) */
+/* label above control, hint below: used by every form */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field > .label {
+  font-weight: 500;
+}
+.field .hint {
+  font-size: var(--fs-footnote);
+  color: var(--text-muted);
+  margin: 0;
+}
+/* a row of controls that wraps instead of overflowing */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.controls > * {
+  min-width: 0;
+}
+
+.msg-err {
+  color: var(--err);
+  margin: 0;
+}
+.msg-ok {
+  color: var(--ok);
+  margin: 0;
+}
+
+.banner {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.banner > div,
+.banner > span {
+  min-width: 0;
+}
+.banner.err {
+  border-color: var(--err);
+}
+.banner.warn {
+  border-color: var(--warn);
+}
+
+/* ---- tables: become stacked cards on small screens (see .stack) ---- */
 table.data {
   width: 100%;
   border-collapse: collapse;
+  font-size: var(--fs-sub);
 }
 table.data th {
   text-align: left;
   font-weight: 600;
-  font-size: 0.8rem;
+  font-size: var(--fs-footnote);
   color: var(--text-muted);
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 table.data td {
-  padding: 9px 10px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
@@ -188,74 +427,51 @@ table.data th.num {
   table.stack td[data-label]::before {
     content: attr(data-label);
     display: block;
-    font-size: 0.75rem;
+    font-size: var(--fs-caption);
     color: var(--text-muted);
   }
 }
 
+/* ---- confirmation dialog (components/Confirm.svelte) ---- */
+dialog.confirm {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  width: min(420px, calc(100vw - 32px));
+}
+dialog.confirm::backdrop {
+  background: var(--backdrop);
+}
+
+/* ---- accessibility settings ---- */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation: none !important;
-    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Increase Contrast: for every theme, also custom ones (selector beats theme.css) */
+@media (prefers-contrast: more) {
+  :root:root[data-scheme] {
+    --text-muted: var(--text);
+    --border: var(--text-muted);
+    --accent: var(--accent-strong);
   }
 }
 
 @media (forced-colors: active) {
   .badge,
   .chip,
-  .card {
+  .card,
+  .toggle {
     border: 1px solid CanvasText;
   }
-}
-
-/* forms (login, setup, settings) */
-.form-input,
-input[type='text'],
-input[type='password'],
-input[type='number'],
-input[type='url'],
-textarea {
-  font: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  min-height: 36px;
-  width: 100%;
-  box-sizing: border-box;
-}
-input:disabled,
-select:disabled,
-textarea:disabled {
-  background: var(--surface-2);
-  color: var(--text-muted);
-  cursor: not-allowed;
-}
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.btn.primary {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-  color: var(--on-accent);
-}
-.btn.danger {
-  color: var(--err);
-}
-.btn.danger:hover {
-  border-color: var(--err);
-}
-.msg-err {
-  color: var(--err);
-  margin: 0;
-}
-.msg-ok {
-  color: var(--ok);
-  margin: 0;
 }

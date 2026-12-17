@@ -31,13 +31,14 @@
     edit: 'M4 20h4L19 9l-4-4L4 16v4Zm10-14 4 4',
     palette: 'M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.9 1-1.8-.5-.9 0-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Zm-4.5 9h.01M9 7.5h.01M14 7h.01M17 11h.01',
     sliders: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4',
+    box: 'M21 8 12 3 3 8v8l9 5 9-5V8Zm-9 5L3 8m9 5 9-5m-9 5v8',
     gauge: 'M12 14l4-4M4.9 19a9 9 0 1 1 14.2 0',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>
 
 <script lang="ts">
-  let { name, size = 16, label }: { name: IconName; size?: number; label?: string } = $props();
+  let { name, size = 18, label }: { name: IconName; size?: number; label?: string } = $props();
 </script>
 
 <svg

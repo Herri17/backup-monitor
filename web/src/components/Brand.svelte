@@ -24,8 +24,11 @@
     gap: 10px;
     text-decoration: none;
     color: var(--text);
+    min-width: 0;
+    min-height: var(--control-h);
   }
   .mark {
+    flex: none;
     display: inline-block;
     width: 34px;
     height: 34px;
@@ -33,9 +36,12 @@
   .name {
     font-family: var(--font-brand);
     font-weight: 500;
-    font-size: 1.15rem;
+    font-size: var(--fs-title3);
     letter-spacing: 0;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
   }
   .accent {
     color: var(--accent-strong);

@@ -197,7 +197,7 @@
     margin: 4px 0 12px;
   }
   .details dt {
-    font-size: 0.75rem;
+    font-size: var(--fs-caption);
     color: var(--text-muted);
   }
   .details dd {

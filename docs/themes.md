@@ -15,9 +15,13 @@ System und lässt sich oben rechts umschalten.
 - **Standard für alle:** Einstellungen → Anzeige & Bewertung → „Standard-Design“
   oder Variable `THEME` (z. B. `THEME=bogerpass`, hat Vorrang). Fehlt das
   Design, nutzt der Monitor `neutral` und schreibt eine Warnung ins Log.
-- **Pro Browser:** Gibt es mehr als ein Design, zeigt die Kopfzeile eine Auswahl
-  „Design“. Die Wahl gilt nur für diesen Browser (localStorage) und
-  überschreibt `THEME`. „(Standard)“ markiert das Design aus `THEME`.
+- **Pro Browser:** Einstellungen → Darstellung (für alle Benutzer). Die Wahl gilt
+  nur für diesen Browser (localStorage) und überschreibt den Standard.
+  „(Standard)“ markiert das Standard-Design.
+- **Hell/Dunkel:** Symbol oben neben dem Zahnrad oder Einstellungen →
+  Darstellung. Gilt für jedes Design, auch eigene: Die App wechselt dann zwischen
+  dem hellen und dem dunklen Block der `theme.css` (siehe unten). Fehlt der
+  dunkle Block, gelten im Dunkelmodus die Farben des Basis-Designs (`extends`).
 
 ## Eigenes Design erstellen
 

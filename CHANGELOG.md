@@ -1,5 +1,22 @@
 # Änderungen
 
+## v3.1.0 (2026-12-17)
+
+- **Oberfläche nach den Apple HIG** (wie PrintQueue): alle Bedienelemente
+  mindestens 44 × 44 px, Text 17 px (Tabellen 15 px, nichts unter 12 px), Felder
+  und Dropdowns einheitlich hoch und so breit wie ihre Spalte, nichts ragt über
+  den Rand, lange Werte brechen um. Auf dem Handy Tab-Leiste unten, Safe Area,
+  „Bewegung reduzieren“ und „Kontrast erhöhen“ für alle Designs. Bestätigungen
+  als eigener Dialog mit benannter Aktion statt Browser-Rückfrage.
+  `tests/hig.test.ts` prüft die Regeln.
+- **Design-Auswahl** aus der Kopfzeile in die Einstellungen („Darstellung“, für
+  alle Benutzer, gilt pro Browser). Der Hell/Dunkel-Schalter bleibt oben und
+  schaltet auch eigene Designs auf ihre dunkle Variante.
+- **Umzug von Variablen in die Einstellungen:**
+  `node server/cli.ts settings import-env [--dry-run]` übernimmt alle gesetzten
+  Variablen nach `/data/settings.json` (Secrets verschlüsselt, Ausgabe nur
+  Namen). Danach die Variablen entfernen.
+
 ## v3.0.0 (2026-12-17)
 
 - **Einstellungen in der Oberfläche:** Proxmox-Instanzen (mit „Fingerprint

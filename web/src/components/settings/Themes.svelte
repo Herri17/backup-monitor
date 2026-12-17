@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte.ts';
   import type { ThemeAdminInfo } from '../../../../shared/types.ts';
   import { send, sendJson } from '../../lib/api.ts';
   import Icon from '../Icon.svelte';
@@ -51,7 +52,7 @@
   }
 
   async function remove(t: ThemeAdminInfo): Promise<void> {
-    if (!confirm(`Design „${t.label}“ löschen?`)) return;
+    if (!(await confirmAction(`Design „${t.label}“ löschen?`, 'Löschen', { message: 'Wer das Design gewählt hat, sieht danach das Standard-Design.', danger: true }))) return;
     busy = true;
     error = undefined;
     try {
@@ -70,82 +71,89 @@
   <ul class="list">
     {#each themes as t (t.id)}
       <li>
-        <img src="/theme/{t.id}/favicon.svg" alt="" width="20" height="20" />
-        <strong>{t.label}</strong>
-        <span class="chip small mono">{t.id}</span>
-        <span class="small muted">{origin(t)}</span>
-        {#if t.id === defaultId}<span class="chip small">Standard</span>{/if}
-        <span class="spacer"></span>
+        <img src="/theme/{t.id}/favicon.svg" alt="" width="24" height="24" />
+        <div class="name">
+          <strong>{t.label}</strong>
+          <span class="chip mono">{t.id}</span>
+          {#if t.id === defaultId}<span class="chip">Standard</span>{/if}
+          <span class="small muted">{origin(t)}</span>
+        </div>
         {#if t.removable}
-          <button class="btn danger" disabled={disabled || busy} onclick={() => remove(t)} aria-label="{t.label} löschen"><Icon name="trash" /></button>
+          <button class="btn danger icon" disabled={disabled || busy} onclick={() => remove(t)} aria-label="{t.label} löschen" title="Löschen"><Icon name="trash" /></button>
         {/if}
       </li>
     {/each}
   </ul>
 
   <form onsubmit={upload}>
-    <h4>Eigenes Design hochladen</h4>
-    <p class="small muted">
-      ZIP mit <span class="mono">theme.css</span> und optional <span class="mono">theme.json</span>, Logos und Favicons, je höchstens
-      512 KB. Aufbau und Beispiel: <span class="mono">docs/themes.md</span> im Repo.
+    <h3>Eigenes Design hochladen</h3>
+    <p class="muted">
+      ZIP mit <span class="mono">theme.css</span> und optional <span class="mono">theme.json</span>, Logos und Favicons, je höchstens 512 KB. Die
+      <span class="mono">theme.css</span> enthält einen Block für Hell und einen für Dunkel; das Symbol oben schaltet dann zwischen beiden. Fehlt der
+      dunkle Block, gilt im Dunkelmodus das Basis-Design. Aufbau und Beispiel: <span class="mono">docs/themes.md</span> im Repo.
     </p>
     <div class="grid">
-      <input type="file" accept=".zip,application/zip" required onchange={pick} aria-label="ZIP-Datei" />
-      <input type="text" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="40" placeholder="Name (a-z, 0-9, -)" bind:value={id} aria-label="Name des Designs" />
-      <button class="btn primary" type="submit" disabled={disabled || busy || !file}><Icon name="upload" /> Hochladen</button>
+      <label class="field">
+        <span class="label">ZIP-Datei</span>
+        <input type="file" accept=".zip,application/zip" required onchange={pick} />
+      </label>
+      <label class="field">
+        <span class="label">Name</span>
+        <input type="text" required pattern="[a-z0-9][a-z0-9\-]*" maxlength="40" bind:value={id} />
+        <span class="hint">Kleinbuchstaben, Ziffern und Bindestrich. Gleicher Name ersetzt das Design.</span>
+      </label>
+    </div>
+    <div class="controls">
+      <button class="btn primary" type="submit" disabled={disabled || busy || !file}><Icon name="upload" /> Design hochladen</button>
     </div>
   </form>
-  {#if error}<p class="msg-err small" role="alert">{error}</p>{/if}
-  {#if done}<p class="msg-ok small" role="status"><Icon name="ok" size={14} /> {done} Als Standard im Bereich „Anzeige & Bewertung“ wählen.</p>{/if}
+  {#if error}<p class="msg-err" role="alert">{error}</p>{/if}
+  {#if done}<p class="msg-ok" role="status"><Icon name="ok" /> {done} Als Standard im Bereich „Anzeige & Bewertung“ wählen, für dich selbst unter „Darstellung“.</p>{/if}
 </div>
 
 <style>
   .themes {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 20px;
   }
   .list {
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
   }
   li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 6px 10px;
-    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 14px;
+    min-height: calc(var(--control-h) + 20px);
   }
-  .spacer {
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+  .name {
     flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
   }
   form {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
   }
   .grid {
     display: grid;
-    grid-template-columns: 1fr minmax(160px, 220px) auto;
-    gap: 8px;
-    align-items: center;
-  }
-  h4 {
-    margin: 0;
-    font-size: 0.9rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 16px;
+    align-items: start;
   }
   p {
     margin: 0;
-  }
-  @media (max-width: 760px) {
-    .grid {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

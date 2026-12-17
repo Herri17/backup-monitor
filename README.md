@@ -173,7 +173,8 @@ Alles, was der Monitor kennt, lässt sich als Admin in der Oberfläche einstelle
 | Zugriff & Anmeldung | erlaubte Quell-IPs (Reverse Proxy), öffentliche Adresse, Sitzungsdauer, OIDC, lokale Anmeldung an/aus |
 | Benutzer | lokale Benutzer mit Rolle Admin oder Leser |
 | Anzeige & Bewertung | Standard-Design, Zeitzonen, Fußzeile, „veraltet nach“, Ausnahmen je Gast, Historie |
-| Designs | eigene Designs als ZIP hochladen und löschen |
+| Darstellung | Design und Hell/Dunkel für diesen Browser (auch für Leser) |
+| Eigene Designs | eigene Designs als ZIP hochladen und löschen |
 | Erweitert | Abfrage-Intervalle, Timeouts, parallele Anfragen, Log-Level |
 | Mein Konto | eigenes Passwort ändern (auch für Leser) |
 
@@ -222,6 +223,19 @@ Nur als Variable, weil sie vor dem Start feststehen müssen:
 | `SESSION_SECRET` | Schlüssel für Sitzungen (statt `/data/session.key`) |
 | `MOCK` | `1` = Beispieldaten ohne Live-Zugriff |
 
+**Von Variablen auf die Oberfläche umziehen:** Volume für `/data` einhängen,
+dann im laufenden Container
+
+```sh
+docker exec backup-monitor node server/cli.ts settings import-env --dry-run   # nur anzeigen
+docker exec backup-monitor node server/cli.ts settings import-env
+```
+
+Der Befehl übernimmt alle gesetzten Variablen (Secrets verschlüsselt) und gibt
+nur ihre Namen aus. Danach die Variablen aus `.env`/Compose entfernen und den
+Container neu erstellen (`docker compose up -d`), sonst bleiben die Felder
+gesperrt.
+
 `<ID>` wird großgeschrieben, `-` wird zu `_`. Sind die gespeicherten
 Einstellungen beim Start ungültig (z. B. nach einer Änderung an den Variablen),
 startet der Monitor nur mit den Variablen und zeigt den Fehler in den
@@ -246,7 +260,7 @@ Details: [docs/auth.md](docs/auth.md).
 Eingebaut: `neutral` (Standard) und `bogerpass`. Eigene Designs sind Ordner mit
 einer `theme.css` (und optional Logos): als ZIP in den Einstellungen hochladen
 oder als Ordner unter `/themes` einhängen. Standard in den Einstellungen bzw.
-per `THEME`, pro Browser in der Kopfzeile. Anleitung mit allen
+per `THEME`, pro Browser unter Einstellungen → Darstellung. Hell/Dunkel über das Symbol oben, auch für eigene Designs. Anleitung mit allen
 Variablen und Beispiel: [docs/themes.md](docs/themes.md).
 
 ## Update und Rollback
@@ -345,7 +359,7 @@ eingebauten Designs.
 | „… ist nicht erreichbar“ | Netz, Dienst oder Node aus | `curl -k https://<host>:8006/` vom Docker-Host |
 | „Zugriff nur über den Reverse Proxy.“ | Aufruf nicht über den Proxy | erlaubte Quell-IPs (`TRUSTED_PROXIES`) |
 | „HTML-Seite statt Proxmox-API“ | falscher Port oder kein Proxmox | PVE `:8006`, PBS `:8007` |
-| Einstellungen lassen sich nicht speichern | `/data` nicht beschreibbar | Volume für `/data` einhängen (siehe `compose.yaml`) |
+| Einstellungen lassen sich nicht speichern, Log „/data ist nicht beschreibbar“ | Container `read_only` ohne Volume für `/data` | Volume für `/data` einhängen (siehe `compose.yaml`) |
 | „Ersteinrichtung ist nur aus dem lokalen Netz möglich“ | Aufruf über öffentliche IP/Proxy | aus dem LAN öffnen oder `docker exec -it backup-monitor node server/cli.ts user add admin` |
 | Passwort vergessen | | `docker exec -it backup-monitor node server/cli.ts user password <name>` |
 | Secrets „nicht entschlüsselbar“ im Log | `settings.key` bzw. `SETTINGS_KEY` geändert | Secrets in den Einstellungen neu eintragen |

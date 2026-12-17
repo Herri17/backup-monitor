@@ -9,9 +9,15 @@
 //   user add <name> [viewer]   add a user (admin unless "viewer"), asks for the password
 //   user password <name>       set a new password (e.g. when locked out)
 //   user remove <name>         delete a user
+//   settings import-env [--dry-run]
+//                              copy every setting set as environment variable into
+//                              DATA_DIR/settings.json (secrets encrypted), so the
+//                              variables can be removed afterwards. Prints key names only.
 
 import { stdin, stdout } from 'node:process';
 import { hashPassword } from './auth/password.ts';
+import { ConfigError, loadConfig, mergeEnv, setEnv } from './config.ts';
+import { FIELD_KEYS, SECRET_FIELDS, instanceKeys, listKey, type InstanceType } from './settings-schema.ts';
 import { SettingsStore, USER_NAME, type StoredUser } from './settings.ts';
 
 const DATA_DIR = process.env.DATA_DIR?.trim() || '/data';
@@ -55,6 +61,75 @@ function readHidden(prompt: string): Promise<string> {
   });
 }
 
+/** Keys of the environment that the settings page can hold. */
+function importableKeys(env: Record<string, string>): string[] {
+  const keys = new Set<string>([...FIELD_KEYS].filter((k) => env[k] !== undefined));
+  for (const t of ['pve', 'pbs'] as InstanceType[]) {
+    const list = env[listKey(t)];
+    if (!list) continue;
+    keys.add(listKey(t));
+    for (const id of list.split(',').map((x) => x.trim()).filter(Boolean)) {
+      for (const k of instanceKeys(t, id)) if (env[k] !== undefined) keys.add(k);
+    }
+  }
+  return [...keys].sort();
+}
+
+function importEnv(dryRun: boolean): number {
+  const env = setEnv(process.env);
+  const keys = importableKeys(env);
+  const hasUser = Boolean(env.AUTH_LOCAL_USER && env.AUTH_LOCAL_PASSWORD_HASH);
+  if (keys.length === 0 && !hasUser) {
+    console.log('Keine übernehmbaren Variablen gesetzt.');
+    return 0;
+  }
+  const isSecret = (k: string) => SECRET_FIELDS.has(k) || k.endsWith('_TOKEN_SECRET');
+
+  // The result must be a valid configuration on its own (without these variables).
+  const rest: Record<string, string> = { ...env };
+  for (const k of [...keys, 'AUTH_LOCAL_USER', 'AUTH_LOCAL_PASSWORD_HASH']) delete rest[k];
+  const plain = Object.fromEntries(keys.map((k) => [k, env[k]!]));
+  try {
+    loadConfig(mergeEnv(rest, plain));
+  } catch (e) {
+    console.error(`Nicht übernommen, die Werte ergäben keine gültige Konfiguration: ${e instanceof ConfigError ? e.message : String(e)}`);
+    return 1;
+  }
+
+  const store = new SettingsStore(DATA_DIR, { keySecret: env.SETTINGS_KEY });
+  const current = store.get();
+  console.log(`${dryRun ? 'Würde übernehmen' : 'Übernehme'} nach ${store.file}:`);
+  for (const k of keys) {
+    const before = k in current.values || k in current.secrets ? ' (ersetzt gespeicherten Wert)' : '';
+    console.log(`  ${k}${isSecret(k) ? ' (Secret, verschlüsselt)' : ''}${before}`);
+  }
+  const user = env.AUTH_LOCAL_USER;
+  const userExists = Boolean(user && current.users.some((u) => u.name === user));
+  if (hasUser) console.log(`  Benutzer ${user} (Admin, aus AUTH_LOCAL_USER/AUTH_LOCAL_PASSWORD_HASH)${userExists ? ' – existiert schon, bleibt unverändert' : ''}`);
+  if (dryRun) return 0;
+  if (!store.writable()) {
+    console.error(`Nicht gespeichert: ${DATA_DIR} ist nicht beschreibbar. Volume für /data einhängen.`);
+    return 1;
+  }
+
+  const values = { ...current.values };
+  const secrets = { ...current.secrets };
+  for (const k of keys) {
+    if (isSecret(k)) {
+      secrets[k] = store.encrypt(env[k]!);
+      delete values[k];
+    } else {
+      values[k] = env[k]!;
+      delete secrets[k];
+    }
+  }
+  const users = hasUser && !userExists ? [...current.users, { name: user!, hash: env.AUTH_LOCAL_PASSWORD_HASH!, role: 'admin' as const }] : current.users;
+  store.set({ values, secrets, users });
+  console.log(`Fertig: ${keys.length} Werte${hasUser && !userExists ? ' und 1 Benutzer' : ''} gespeichert.`);
+  console.log('Solange die Variablen gesetzt sind, haben sie Vorrang und die Felder bleiben gesperrt. Jetzt aus der Umgebung entfernen und den Container neu erstellen.');
+  return 0;
+}
+
 async function main(): Promise<number> {
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === 'hash-password') {
@@ -87,6 +162,9 @@ async function main(): Promise<number> {
       if (arg === 'disable') console.log('Hinweis: Ohne eingerichtetes OIDC bleibt die lokale Anmeldung trotzdem aktiv.');
       return 0;
     }
+  }
+  if (cmd === 'settings' && arg === 'import-env') {
+    return importEnv(process.argv.includes('--dry-run'));
   }
   if (cmd === 'user') {
     const store = new SettingsStore(DATA_DIR);

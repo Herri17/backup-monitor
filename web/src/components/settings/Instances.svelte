@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { confirmAction } from '../../lib/confirm.svelte.ts';
   // PVE or PBS instances: list, add, edit, delete, fetch fingerprints, test the connection.
   // Saving always sends the complete list of this type; omitted secrets stay as stored.
   import type { FingerprintResult, InstanceInput, InstanceSettings, InstanceTestResult } from '../../../../shared/types.ts';
@@ -132,7 +133,7 @@
   }
 
   async function remove(i: InstanceSettings): Promise<void> {
-    if (!confirm(`${NAME} „${i.label || i.id}“ entfernen? Der Zugang (Token) wird dabei gelöscht.`)) return;
+    if (!(await confirmAction(`${NAME} „${i.label || i.id}“ entfernen?`, 'Entfernen', { message: 'Der Zugang (Token) wird dabei gelöscht.', danger: true }))) return;
     busy = true;
     error = undefined;
     try {
@@ -166,7 +167,7 @@
           <span class="spacer"></span>
           {#if !i.locked && !locked}
             <button class="btn" disabled={disabled || busy || Boolean(draft)} onclick={() => edit(i)}><Icon name="edit" /> Bearbeiten</button>
-            <button class="btn danger" disabled={disabled || busy || Boolean(draft)} onclick={() => remove(i)} aria-label="Entfernen"><Icon name="trash" /></button>
+            <button class="btn danger icon" disabled={disabled || busy || Boolean(draft)} onclick={() => remove(i)} aria-label="{i.label || i.id} entfernen" title="Entfernen"><Icon name="trash" /></button>
           {/if}
         </div>
         <ul class="small muted">
@@ -191,12 +192,12 @@
   {#if draft}
     <form class="item edit" onsubmit={save}>
       <div class="grid">
-        <label>
-          <span>ID <span class="muted">(intern, a-z 0-9 - _)</span></span>
+        <label class="field">
+          <span class="label">ID <span class="muted">(intern, a-z 0-9 - _)</span></span>
           <input type="text" required pattern="[a-z0-9][a-z0-9_\-]*" maxlength="32" placeholder={type === 'pve' ? 'homelab' : 'main'} bind:value={draft.id} />
         </label>
-        <label>
-          <span>Anzeigename</span>
+        <label class="field">
+          <span class="label">Anzeigename</span>
           <input type="text" maxlength="60" placeholder={type === 'pve' ? 'PVE-Cluster' : 'PBS'} bind:value={draft.label} />
         </label>
       </div>
@@ -209,7 +210,7 @@
             <input type="text" class="mono" placeholder="SHA-256-Fingerprint (leer = System-CAs)" aria-label="Fingerprint {n + 1}" bind:value={ep.fingerprint} />
             <button type="button" class="btn" disabled={!ep.url} onclick={() => fetchFingerprint(n)} title="Fingerprint vom Server abrufen"><Icon name="key" /> Abrufen</button>
             {#if draft.endpoints.length > 1}
-              <button type="button" class="btn danger" onclick={() => draft!.endpoints.splice(n, 1)} aria-label="Endpunkt entfernen"><Icon name="trash" /></button>
+              <button type="button" class="btn danger icon" onclick={() => draft!.endpoints.splice(n, 1)} aria-label="Endpunkt {n + 1} entfernen" title="Endpunkt entfernen"><Icon name="trash" /></button>
             {/if}
           </div>
           {#if ep.info}<p class="small muted info">{ep.info}</p>{/if}
@@ -220,16 +221,16 @@
       </fieldset>
 
       <div class="grid">
-        <label>
-          <span>Token-ID</span>
+        <label class="field">
+          <span class="label">Token-ID</span>
           <input type="text" required placeholder={TOKEN_HINT} bind:value={draft.tokenId} />
         </label>
-        <label>
-          <span>Token-Secret</span>
+        <label class="field">
+          <span class="label">Token-Secret</span>
           <input type="password" autocomplete="new-password" required={!draft.secretSet} placeholder={draft.secretSet ? 'Unverändert lassen' : ''} bind:value={draft.secret} />
         </label>
       </div>
-      <p class="small muted">Nur Leserechte nötig. Anleitung für die Tokens: README → „API-Tokens“.</p>
+      <p class="hint">Nur Leserechte nötig. Anleitung für die Tokens: README → „API-Tokens“.</p>
 
       {#if test}
         <ul class="test small">
@@ -253,18 +254,19 @@
   .instances {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .item {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    padding: 10px 12px;
+    padding: 12px 14px;
     background: var(--surface);
+    min-width: 0;
   }
   .edit {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     border-color: var(--accent);
   }
   .head {
@@ -272,6 +274,10 @@
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+    min-width: 0;
+  }
+  .head strong {
+    min-width: 0;
   }
   .spacer {
     flex: 1;
@@ -287,32 +293,24 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 12px;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 0.875rem;
-    font-weight: 500;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: 16px;
   }
   fieldset {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    padding: 8px 10px 10px;
+    padding: 10px 12px 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
   legend {
-    font-size: 0.875rem;
     font-weight: 500;
     padding: 0 4px;
   }
   .ep {
     display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.6fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) auto auto;
     gap: 8px;
     align-items: center;
   }
@@ -327,12 +325,17 @@
   p {
     margin: 0;
   }
-  @media (max-width: 760px) {
+  @media (max-width: 900px) {
     .ep {
-      grid-template-columns: 1fr auto auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
     }
-    .ep input:first-child {
+    .ep > input {
       grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 480px) {
+    .actions > :global(.btn) {
+      flex: 1 1 100%;
     }
   }
 </style>
