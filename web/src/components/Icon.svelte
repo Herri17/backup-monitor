@@ -21,6 +21,9 @@
     note: 'M4 4h16v12H8l-4 4V4Z',
     server: 'M3 4h18v6H3V4Zm0 10h18v6H3v-6Zm4-7h.01M7 17h.01',
     calendar: 'M4 5h16v16H4V5Zm0 5h16M8 3v4m8-4v4',
+    user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9a8 8 0 0 1 16 0',
+    logout: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4m-4 4h11',
+    settings: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

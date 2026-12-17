@@ -2,6 +2,7 @@
   import Brand from './components/Brand.svelte';
   import Icon from './components/Icon.svelte';
   import LogDialog from './components/LogDialog.svelte';
+  import SettingsDialog, { settingsDialog } from './components/SettingsDialog.svelte';
   import SourceBanner from './components/SourceBanner.svelte';
   import { SOURCE_LABEL } from './lib/labels.ts';
   import { time } from './lib/format.ts';
@@ -9,7 +10,10 @@
     activeDesign,
     applyDesign,
     applyScheme,
+    auth,
     design,
+    loadMe,
+    logout,
     loadThemes,
     refresh,
     route,
@@ -19,13 +23,24 @@
     type View,
   } from './lib/state.svelte.ts';
   import Guests from './views/Guests.svelte';
+  import Login from './views/Login.svelte';
   import History from './views/History.svelte';
   import Orphans from './views/Orphans.svelte';
   import Overview from './views/Overview.svelte';
 
-  void refresh();
   void loadThemes();
+  void loadMe();
 
+  const showApp = $derived(auth.me !== undefined && auth.me.authenticated);
+  const showLogin = $derived(auth.me !== undefined && !auth.me.authenticated);
+  // Start polling once the API may be used (again).
+  let polling = false;
+  $effect(() => {
+    if (showApp && !polling) {
+      polling = true;
+      void refresh();
+    }
+  });
   const NAV: { view: View; label: string; href: string }[] = [
     { view: 'overview', label: 'Übersicht', href: '#/' },
     { view: 'history', label: 'Historie', href: '#/history' },
@@ -46,6 +61,9 @@
   });
 </script>
 
+{#if showLogin}
+  <Login />
+{:else if showApp}
 <a class="skip" href="#main">Zum Inhalt</a>
 <header class="top">
   <div class="wrap top-inner">
@@ -78,6 +96,16 @@
       >
         <Icon name={current.icon} />
       </button>
+      {#if auth.me?.required && auth.me.user}
+        {#if auth.me.admin}
+          <button class="btn ghost" onclick={() => (settingsDialog.open = true)} title="Einstellungen" aria-label="Einstellungen">
+            <Icon name="settings" />
+          </button>
+        {/if}
+        <button class="btn ghost" onclick={() => void logout()} title="Abmelden ({auth.me.user})" aria-label="Abmelden ({auth.me.user})">
+          <Icon name="logout" />
+        </button>
+      {/if}
     </div>
   </div>
 </header>
@@ -108,6 +136,8 @@
 </footer>
 
 <LogDialog />
+<SettingsDialog />
+{/if}
 
 <style>
   :global(.wrap) {

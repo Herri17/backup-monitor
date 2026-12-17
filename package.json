@@ -19,6 +19,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.11",
     "hono": "5.0.2",
+    "openid-client": "6.9.1",
     "undici": "8.14.1",
     "zod": "4.6.7"
   },

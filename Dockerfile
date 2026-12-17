@@ -1,4 +1,4 @@
-# PBS Monitor – built on the target host by .github/workflows/deploy-backup-monitor.yml (no registry).
+# PBS Monitor – published as ghcr.io/herri17/backup-monitor by .github/workflows/release.yml.
 # Node runs the TypeScript backend directly (type stripping), so only the
 # frontend needs a build step.
 
@@ -31,6 +31,10 @@ COPY shared ./shared
 # fixtures for MOCK=1 (demo without live access, ~300 KB)
 COPY mock/fixtures ./mock/fixtures
 COPY --from=build /app/dist/web ./dist/web
+
+# /data: settings and session key (volume, only needed with own login)
+# /themes: custom designs (read-only volume, optional)
+RUN mkdir -p /data /themes && chown node:node /data
 
 # unprivileged user from the base image (uid 1000)
 USER node

@@ -26,6 +26,40 @@ export interface PbsInstanceConfig {
   tokenId: string;
 }
 
+export interface LocalAuthConfig {
+  user: string;
+  /** scrypt hash from `node server/cli.ts hash-password`. */
+  passwordHash: string;
+}
+
+export interface OidcConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string;
+  /** PUBLIC_URL + /auth/oidc/callback */
+  redirectUri: string;
+  scopes: string;
+  /** Button text: "Anmelden mit <label>". */
+  label: string;
+  usernameClaim: string;
+  groupsClaim: string;
+  /** Empty = every user of the provider may log in. */
+  allowedGroups: string[];
+  /** Empty = every OIDC user is an admin. */
+  adminGroups: string[];
+}
+
+export interface AuthConfig {
+  local?: LocalAuthConfig;
+  oidc?: OidcConfig;
+  sessionDays: number;
+  /** Fixed key (≥ 32 characters); otherwise generated and kept in DATA_DIR. */
+  sessionSecret?: string;
+  cookieSecure: boolean;
+  /** Public base URL (https://monitor.example.com), required for OIDC. */
+  publicUrl?: string;
+}
+
 export interface Config {
   port: number;
   host: string;
@@ -37,6 +71,9 @@ export interface Config {
   theme: string;
   /** Folder with custom themes (usually a read-only volume). */
   themesDir: string;
+  /** Writable folder for settings (local login on/off) and the session key. */
+  dataDir: string;
+  auth: AuthConfig;
   scheduleTimeZone: string;
   staleHours: number;
   staleOverrides: Map<number, number>;
@@ -73,6 +110,22 @@ const base = z.object({
     .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'a-z, 0-9 und -, höchstens 40 Zeichen')
     .default('neutral'),
   THEMES_DIR: z.string().trim().min(1).default('/themes'),
+  DATA_DIR: z.string().trim().min(1).default('/data'),
+  AUTH_LOCAL_USER: z.string().trim().max(64).optional(),
+  AUTH_LOCAL_PASSWORD_HASH: z.string().trim().optional(),
+  OIDC_ISSUER: z.string().trim().optional(),
+  OIDC_CLIENT_ID: z.string().trim().optional(),
+  OIDC_CLIENT_SECRET: z.string().trim().optional(),
+  OIDC_SCOPES: z.string().trim().default('openid profile email'),
+  OIDC_LABEL: z.string().trim().max(40).default('SSO'),
+  OIDC_USERNAME_CLAIM: z.string().trim().default('preferred_username'),
+  OIDC_GROUPS_CLAIM: z.string().trim().default('groups'),
+  OIDC_ALLOWED_GROUPS: z.string().default(''),
+  OIDC_ADMIN_GROUPS: z.string().default(''),
+  PUBLIC_URL: z.string().trim().optional(),
+  SESSION_DAYS: intIn(1, 365, 7),
+  SESSION_SECRET: z.string().trim().optional(),
+  COOKIE_SECURE: z.enum(['auto', 'true', 'false']).default('auto'),
   HISTORY_DAYS: intIn(1, 365, 45),
   POLL_FAST: intIn(2, 600, 10),
   POLL_TASKS: intIn(10, 3600, 60),
@@ -136,6 +189,64 @@ function parseOverrides(value: string): Map<number, number> {
 function tokenId(value: string, key: string): string {
   if (!/^[^@\s]+@[^!\s]+![^\s]+$/.test(value)) throw new ConfigError(`${key}: Format user@realm!tokenname erwartet`);
   return value;
+}
+
+function parseAuth(b: z.infer<typeof base>): AuthConfig {
+  const auth: AuthConfig = { sessionDays: b.SESSION_DAYS, cookieSecure: false };
+
+  if (b.AUTH_LOCAL_USER || b.AUTH_LOCAL_PASSWORD_HASH) {
+    if (!b.AUTH_LOCAL_USER || !b.AUTH_LOCAL_PASSWORD_HASH) {
+      throw new ConfigError('AUTH_LOCAL_USER und AUTH_LOCAL_PASSWORD_HASH nur zusammen setzen');
+    }
+    if (!/^scrypt\$\d+\$\d+\$\d+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/.test(b.AUTH_LOCAL_PASSWORD_HASH)) {
+      throw new ConfigError('AUTH_LOCAL_PASSWORD_HASH: kein gültiger Hash (erzeugen mit: node server/cli.ts hash-password)');
+    }
+    auth.local = { user: b.AUTH_LOCAL_USER, passwordHash: b.AUTH_LOCAL_PASSWORD_HASH };
+  }
+
+  if (b.PUBLIC_URL) {
+    let u: URL;
+    try {
+      u = new URL(b.PUBLIC_URL);
+    } catch {
+      throw new ConfigError(`PUBLIC_URL: keine gültige URL: ${b.PUBLIC_URL}`);
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new ConfigError('PUBLIC_URL: nur http(s)://');
+    auth.publicUrl = u.origin + u.pathname.replace(/\/+$/, '');
+  }
+
+  const oidcVars = [b.OIDC_ISSUER, b.OIDC_CLIENT_ID, b.OIDC_CLIENT_SECRET];
+  if (oidcVars.some(Boolean)) {
+    if (!oidcVars.every(Boolean)) throw new ConfigError('OIDC_ISSUER, OIDC_CLIENT_ID und OIDC_CLIENT_SECRET nur zusammen setzen');
+    if (!auth.publicUrl) throw new ConfigError('OIDC braucht PUBLIC_URL (öffentliche Adresse des Monitors)');
+    let issuer: URL;
+    try {
+      issuer = new URL(b.OIDC_ISSUER!);
+    } catch {
+      throw new ConfigError(`OIDC_ISSUER: keine gültige URL: ${b.OIDC_ISSUER}`);
+    }
+    if (issuer.protocol !== 'https:') throw new ConfigError('OIDC_ISSUER: nur https:// ist erlaubt');
+    if (!b.OIDC_SCOPES.split(/\s+/).includes('openid')) throw new ConfigError('OIDC_SCOPES muss "openid" enthalten');
+    auth.oidc = {
+      issuer: issuer.href,
+      clientId: b.OIDC_CLIENT_ID!,
+      clientSecret: b.OIDC_CLIENT_SECRET!,
+      redirectUri: `${auth.publicUrl}/auth/oidc/callback`,
+      scopes: b.OIDC_SCOPES,
+      label: b.OIDC_LABEL,
+      usernameClaim: b.OIDC_USERNAME_CLAIM,
+      groupsClaim: b.OIDC_GROUPS_CLAIM,
+      allowedGroups: list(b.OIDC_ALLOWED_GROUPS),
+      adminGroups: list(b.OIDC_ADMIN_GROUPS),
+    };
+  }
+
+  if (b.SESSION_SECRET) {
+    if (b.SESSION_SECRET.length < 32) throw new ConfigError('SESSION_SECRET: mindestens 32 Zeichen');
+    auth.sessionSecret = b.SESSION_SECRET;
+  }
+  auth.cookieSecure = b.COOKIE_SECURE === 'auto' ? auth.publicUrl?.startsWith('https:') === true : b.COOKIE_SECURE === 'true';
+  return auth;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -209,6 +320,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     footerText: b.FOOTER_TEXT,
     theme: b.THEME,
     themesDir: b.THEMES_DIR,
+    dataDir: b.DATA_DIR,
+    auth: parseAuth(b),
     scheduleTimeZone: scheduleTz,
     staleHours: b.STALE_HOURS,
     staleOverrides: parseOverrides(b.STALE_OVERRIDES),

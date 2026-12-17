@@ -11,6 +11,7 @@ import type { Config } from './config.ts';
 import { log } from './log.ts';
 import { LookupError, type Service } from './service.ts';
 import type { Themes } from './themes.ts';
+import type { Auth } from './auth/auth.ts';
 
 const STATES: RunState[] = ['running', 'ok', 'warning', 'error', 'unknown'];
 
@@ -33,15 +34,31 @@ function int(value: string | undefined, fallback: number, min: number, max: numb
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
-export function createApp(config: Config, service: Service, staticDir: string, themes: Themes): Hono {
+export function createApp(config: Config, service: Service, staticDir: string, themes: Themes, auth: Auth): Hono {
   const app = new Hono();
 
-  if (config.trustedProxies.length === 0 && !config.mock) {
-    log.warn('TRUSTED_PROXIES ist leer: jede Quell-IP darf zugreifen. Für den Betrieb hinter authentik setzen.');
+  if (config.trustedProxies.length === 0 && !config.mock && !auth.enabled) {
+    log.warn(
+      'Keine Anmeldung: weder AUTH_LOCAL_* noch OIDC_* gesetzt und TRUSTED_PROXIES ist leer. Jeder im Netz sieht die Übersicht.',
+    );
   }
 
-  // Only the reverse proxy (behind authentik) and loopback may talk to us,
-  // otherwise authentik could be bypassed via http://<ct-ip>:8080.
+  const clientIp = (c: Context): string => {
+    let ip = '';
+    try {
+      ip = normalizeIp(getConnInfo(c).remote.address);
+    } catch {
+      /* no socket (tests) */
+    }
+    if (config.trustedProxies.includes(ip)) {
+      const fwd = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+      if (fwd) return fwd;
+    }
+    return ip;
+  };
+
+  // Only the reverse proxy (with its own login) and loopback may talk to us,
+  // otherwise that login could be bypassed via http://<host-ip>:8080.
   app.use('*', async (c, next) => {
     if (c.req.path === '/api/health') return next();
     if (config.trustedProxies.length === 0) return next();
@@ -62,13 +79,21 @@ export function createApp(config: Config, service: Service, staticDir: string, t
     );
   });
 
+  // Own login (optional): session required for /api/* except health, themes and login.
+  app.use('*', auth.middleware());
+
   app.use('/api/*', etag());
   app.use('/api/*', async (c, next) => {
     await next();
     c.header('Cache-Control', 'no-cache');
   });
 
-  const user = (c: Context) => c.req.header('x-authentik-username') ?? undefined;
+  // Shown in the footer. The proxy header only counts when a trusted proxy sent it.
+  const user = (c: Context): string | undefined => {
+    if (auth.enabled) return auth.session(c)?.user;
+    if (config.trustedProxies.length === 0) return undefined;
+    return c.req.header('x-authentik-username') ?? c.req.header('remote-user') ?? undefined;
+  };
 
   const handle = async <T>(c: Context, fn: () => T | Promise<T>) => {
     try {
@@ -83,6 +108,8 @@ export function createApp(config: Config, service: Service, staticDir: string, t
   app.get('/api/health', (c) => c.json({ ok: true }));
 
   app.get('/api/themes', (c) => c.json(themes.list()));
+
+  auth.register(app, clientIp);
 
   app.get('/api/status', (c) => handle(c, () => service.status(user(c))));
 

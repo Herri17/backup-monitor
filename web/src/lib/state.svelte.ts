@@ -1,7 +1,14 @@
 // Global reactive state: clock, routing, colour scheme, design, polled data.
 
-import type { GuestsResponse, JobsResponse, StatusResponse, ThemeInfo, ThemesResponse } from '../../../shared/types.ts';
-import { getJson } from './api.ts';
+import type {
+  AuthMeResponse,
+  GuestsResponse,
+  JobsResponse,
+  StatusResponse,
+  ThemeInfo,
+  ThemesResponse,
+} from '../../../shared/types.ts';
+import { getJson, onUnauthorized, sendJson } from './api.ts';
 import { setTimeZone } from './format.ts';
 
 // ---- clock (drives relative times) ----
@@ -105,6 +112,46 @@ export async function loadThemes(): Promise<void> {
   }
 }
 resolveScheme();
+
+// ---- own login (optional) ----
+export const auth = $state<{ me: AuthMeResponse | undefined; error: string | undefined }>({ me: undefined, error: undefined });
+
+/** Error from the OIDC callback (?auth_error=…), shown once on the login page. */
+const AUTH_ERRORS: Record<string, string> = {
+  provider: 'Der Anmeldedienst ist nicht erreichbar.',
+  rejected: 'Die Anmeldung wurde nicht bestätigt. Bitte erneut versuchen.',
+  expired: 'Die Anmeldung hat zu lange gedauert. Bitte erneut versuchen.',
+  forbidden: 'Dieses Konto hat keinen Zugriff auf den PBS Monitor.',
+};
+{
+  const p = new URLSearchParams(location.search);
+  const code = p.get('auth_error');
+  if (code) {
+    auth.error = AUTH_ERRORS[code] ?? 'Die Anmeldung ist fehlgeschlagen.';
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+}
+
+export async function loadMe(): Promise<void> {
+  try {
+    auth.me = await getJson<AuthMeResponse>('/api/auth/me');
+  } catch {
+    // older server or network error: behave as without own login
+    auth.me ??= { required: false, authenticated: true, methods: { local: false } };
+  }
+}
+
+onUnauthorized(() => {
+  if (auth.me?.required) void loadMe();
+});
+
+export async function logout(): Promise<void> {
+  try {
+    await sendJson('POST', '/api/auth/logout', {});
+  } finally {
+    location.reload();
+  }
+}
 
 // ---- polled data ----
 interface Polled<T> {

@@ -239,3 +239,25 @@ export interface ThemesResponse {
   default: string;
   themes: ThemeInfo[];
 }
+
+export interface AuthMeResponse {
+  /** The monitor has its own login (local and/or OIDC). */
+  required: boolean;
+  authenticated: boolean;
+  user?: string;
+  admin?: boolean;
+  method?: 'local' | 'oidc';
+  methods: {
+    /** Local login configured and switched on. */
+    local: boolean;
+    oidc?: { label: string };
+  };
+}
+
+export interface SettingsResponse {
+  localLoginEnabled: boolean;
+  localConfigured: boolean;
+  oidcConfigured: boolean;
+  /** DATA_DIR can be written (otherwise the switch cannot be saved). */
+  writable: boolean;
+}
