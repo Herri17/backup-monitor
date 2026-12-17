@@ -1,0 +1,35 @@
+# PBS Monitor – Vorlage für Docker Compose. Konfiguration in .env (aus .env.example).
+name: backup-monitor
+
+services:
+  backup-monitor:
+    container_name: backup-monitor
+    image: ghcr.io/herri17/backup-monitor:v2.0.0
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - TZ=Europe/Berlin
+    ports:
+      # hinter einem Reverse Proxy besser nur lokal: 127.0.0.1:8080:8080
+      - 8080:8080
+    volumes:
+      # Einstellungen und Sitzungsschlüssel (nur mit eigener Anmeldung nötig)
+      - data:/data
+      # eigene Designs (optional), siehe docs/themes.md
+      # - ./themes:/themes:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  data:
