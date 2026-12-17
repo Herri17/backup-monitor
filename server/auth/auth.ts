@@ -1,72 +1,156 @@
-// Own login of the monitor (optional): local user with password and/or OIDC.
-// Without AUTH_LOCAL_* and OIDC_* nothing changes: the monitor then relies on
-// a reverse proxy with login in front of it (TRUSTED_PROXIES).
+// Access control. Four modes (see AuthMode in shared/types.ts):
+//   login  own login: local users (settings.json or AUTH_LOCAL_*) and/or OIDC
+//   proxy  no own login, a reverse proxy with login in front (TRUSTED_PROXIES):
+//          everybody behind it may use everything, including the settings
+//   setup  fresh installation: the first visitor from a private network
+//          creates the admin, nothing else is reachable until then
+//   open   demo mode (MOCK) without login
 //
 // Local login can be switched off (UI for admins, CLI in the container) as
 // long as OIDC is configured; without OIDC it always stays on, so nobody can
 // lock themselves out.
 
+import { createHmac } from 'node:crypto';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { AuthMeResponse, SettingsResponse } from '../../shared/types.ts';
+import type { AuthMeResponse, AuthMode, UserInfo } from '../../shared/types.ts';
 import type { Config } from '../config.ts';
 import { log } from '../log.ts';
-import type { SettingsStore } from '../settings.ts';
-import { DUMMY_HASH, verifyPassword } from './password.ts';
+import { forwardedChain, isPrivate, normalizeIp } from '../net.ts';
+import { USER_NAME, type Role, type SettingsStore, type StoredUser } from '../settings.ts';
+import { DUMMY_HASH, hashPassword, verifyPassword } from './password.ts';
 import { Oidc, OidcError, type OidcPending } from './oidc.ts';
 import { readSession, signValue, verifyValue, type Session } from './session.ts';
 
 const FAIL_WINDOW_S = 15 * 60;
 const FAIL_MAX = 10;
+export const MIN_PASSWORD = 12;
 
 /** Paths below /api that work without a session. */
-const PUBLIC_API = new Set(['/api/health', '/api/themes', '/api/auth/me', '/api/auth/login', '/api/auth/logout']);
+const PUBLIC_API = new Set(['/api/health', '/api/themes', '/api/auth/me', '/api/auth/login', '/api/auth/logout', '/api/setup']);
+
+export type FailMap = Map<string, { count: number; until: number }>;
 
 export interface AuthOptions {
   oidc?: Oidc;
   now?: () => number;
+  /** Shared across reloads, so a settings change does not reset the lockout. */
+  fails?: FailMap;
+}
+
+export interface Principal {
+  user?: string;
+  admin: boolean;
+  method?: 'local' | 'oidc' | 'proxy';
+}
+
+export class AuthError extends Error {
+  readonly status: 400 | 403 | 404 | 409 | 500;
+  constructor(message: string, status: 400 | 403 | 404 | 409 | 500) {
+    super(message);
+    this.status = status;
+  }
 }
 
 export class Auth {
   readonly oidc: Oidc | undefined;
+  private readonly config: Config;
   private readonly cfg: Config['auth'];
   private readonly settings: SettingsStore;
   private readonly key: Buffer;
   private readonly now: () => number;
-  private readonly fails = new Map<string, { count: number; until: number }>();
+  private readonly fails: FailMap;
   private readonly cookie: string;
   private readonly pendingCookie: string;
 
   constructor(config: Config, settings: SettingsStore, key: Buffer, opts: AuthOptions = {}) {
+    this.config = config;
     this.cfg = config.auth;
     this.settings = settings;
     this.key = key;
     this.now = opts.now ?? (() => Math.floor(Date.now() / 1000));
+    this.fails = opts.fails ?? new Map();
     this.oidc = opts.oidc ?? (config.auth.oidc ? new Oidc(config.auth.oidc) : undefined);
     // __Host- cookies: only over https, only for this host, path /.
     this.cookie = this.cfg.cookieSecure ? '__Host-bm_session' : 'bm_session';
     this.pendingCookie = this.cfg.cookieSecure ? '__Host-bm_oidc' : 'bm_oidc';
-    if (this.cfg.local && this.oidc && !settings.get().localLoginEnabled) {
-      log.info('Lokale Anmeldung ist abgeschaltet (Einstellung), nur OIDC');
-    }
   }
 
+  // ---- users ----
+
+  /** Local users: AUTH_LOCAL_USER from the environment (always admin) plus the stored ones. */
+  private localUsers(): (StoredUser & { env?: boolean })[] {
+    const stored = this.settings.get().users;
+    const env = this.cfg.local;
+    if (!env) return stored;
+    return [{ name: env.user, hash: env.passwordHash, role: 'admin', env: true }, ...stored.filter((u) => u.name !== env.user)];
+  }
+
+  users(): UserInfo[] {
+    return this.localUsers().map((u) => ({ name: u.name, role: u.role, ...(u.env ? { env: true } : {}) }));
+  }
+
+  private hasLocal(): boolean {
+    return Boolean(this.cfg.local) || this.settings.get().users.length > 0;
+  }
+
+  mode(): AuthMode {
+    if (this.hasLocal() || this.oidc) return 'login';
+    if (this.config.mock) return 'open';
+    if (this.config.trustedProxies.length > 0) return 'proxy';
+    return 'setup';
+  }
+
+  /** Own login active (local users and/or OIDC). */
   get enabled(): boolean {
-    return Boolean(this.cfg.local || this.oidc);
+    return this.mode() === 'login';
   }
 
   /** Local login configured and allowed. Without OIDC the switch is ignored. */
   localAllowed(): boolean {
-    if (!this.cfg.local) return false;
+    if (!this.hasLocal()) return false;
     return !this.oidc || this.settings.get().localLoginEnabled;
   }
 
+  private pv(hash: string): string {
+    return createHmac('sha256', this.key).update(hash).digest('base64url').slice(0, 12);
+  }
+
   session(c: Context): Session | undefined {
+    if (this.mode() !== 'login') return undefined;
     const s = readSession(getCookie(c, this.cookie), this.key, this.now());
     if (!s) return undefined;
-    if (s.method === 'local' && !this.localAllowed()) return undefined;
+    if (s.method === 'local') {
+      if (!this.localAllowed()) return undefined;
+      const u = this.localUsers().find((x) => x.name === s.user);
+      if (!u || s.pv !== this.pv(u.hash)) return undefined;
+      return { ...s, admin: u.role === 'admin' };
+    }
     if (s.method === 'oidc' && !this.oidc) return undefined;
     return s;
+  }
+
+  /** Who is asking, or undefined (not logged in, setup pending). */
+  principal(c: Context): Principal | undefined {
+    switch (this.mode()) {
+      case 'login': {
+        const s = this.session(c);
+        return s ? { user: s.user, admin: s.admin, method: s.method } : undefined;
+      }
+      case 'proxy': {
+        const user = c.req.header('x-authentik-username') ?? c.req.header('remote-user');
+        return { admin: true, method: 'proxy', ...(user ? { user } : {}) };
+      }
+      case 'open':
+        return { admin: true };
+      default:
+        return undefined;
+    }
+  }
+
+  isAdmin(c: Context): boolean {
+    return this.principal(c)?.admin === true;
   }
 
   private setSession(c: Context, s: Omit<Session, 'exp'>): void {
@@ -80,16 +164,37 @@ export class Auth {
     });
   }
 
+  private loginLocal(c: Context, u: StoredUser): void {
+    this.setSession(c, { user: u.name, admin: u.role === 'admin', method: 'local', pv: this.pv(u.hash) });
+  }
+
   private clearSession(c: Context): void {
     deleteCookie(c, this.cookie, { path: '/', secure: this.cfg.cookieSecure });
   }
 
+  /** Setup is only offered to clients in a private network, including every proxy hop. */
+  setupAllowed(c: Context): boolean {
+    let ip = '';
+    try {
+      ip = normalizeIp(getConnInfo(c).remote.address);
+    } catch {
+      /* no socket (tests): treat as local */
+      ip = '127.0.0.1';
+    }
+    return [ip, ...forwardedChain((n) => c.req.header(n))].every(isPrivate);
+  }
+
   private me(c: Context): AuthMeResponse {
-    const s = this.enabled ? this.session(c) : undefined;
+    const mode = this.mode();
+    const p = this.principal(c);
     return {
-      required: this.enabled,
-      authenticated: !this.enabled || Boolean(s),
-      ...(s ? { user: s.user, admin: s.admin, method: s.method } : {}),
+      mode,
+      required: mode === 'login',
+      authenticated: Boolean(p),
+      ...(p?.user ? { user: p.user } : {}),
+      ...(p ? { admin: p.admin } : {}),
+      ...(p?.method ? { method: p.method } : {}),
+      ...(mode === 'setup' ? { setupAllowed: this.setupAllowed(c) } : {}),
       methods: {
         local: this.localAllowed(),
         ...(this.oidc ? { oidc: { label: this.oidc.cfg.label } } : {}),
@@ -99,8 +204,9 @@ export class Auth {
 
   /** Same-origin check for state-changing requests (on top of SameSite=Lax). */
   private sameOrigin(c: Context): boolean {
+    if (c.req.header('sec-fetch-site') === 'cross-site') return false;
     const origin = c.req.header('origin');
-    if (!origin) return true; // non-browser clients; the cookie is SameSite=Lax anyway
+    if (!origin) return true; // non-browser clients; browsers always send Origin on POST/PUT/DELETE
     try {
       const o = new URL(origin);
       if (this.cfg.publicUrl && o.origin === new URL(this.cfg.publicUrl).origin) return true;
@@ -110,26 +216,110 @@ export class Auth {
     }
   }
 
-  /** Requires a session for /api/* (except PUBLIC_API) when auth is enabled. */
+  /**
+   * - state-changing requests: same origin, JSON or ZIP body (no simple cross-site forms)
+   * - login mode: session for /api/* except PUBLIC_API
+   * - setup mode: only PUBLIC_API until the admin exists
+   */
   middleware(): MiddlewareHandler {
     return async (c, next) => {
-      if (!this.enabled || !c.req.path.startsWith('/api/') || PUBLIC_API.has(c.req.path)) return next();
+      if (!c.req.path.startsWith('/api/')) return next();
+      if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+        if (!this.sameOrigin(c)) return c.json({ error: 'Ungültige Herkunft' }, 403);
+        // Only POST can be sent cross-site as a "simple" form; PUT/DELETE always need a CORS preflight.
+        const type = (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+        if (c.req.method === 'POST' && c.req.path !== '/api/auth/logout' && type !== 'application/json' && type !== 'application/zip') {
+          return c.json({ error: 'Content-Type application/json erwartet' }, 415);
+        }
+      }
+      if (PUBLIC_API.has(c.req.path)) return next();
+      const mode = this.mode();
+      if (mode === 'setup') return c.json({ error: 'Ersteinrichtung erforderlich', setup: true }, 401);
+      if (mode !== 'login') return next();
       const s = this.session(c);
       if (!s) return c.json({ error: 'Anmeldung erforderlich' }, 401);
-      if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && !this.sameOrigin(c)) {
-        return c.json({ error: 'Ungültige Herkunft' }, 403);
-      }
       // sliding renewal: after half of the lifetime a fresh cookie
       if (s.exp - this.now() < (this.cfg.sessionDays * 86400) / 2) this.setSession(c, s);
       return next();
     };
   }
 
+  // ---- user management (admins) ----
+
+  private assertAdminRemains(users: StoredUser[]): void {
+    if (this.cfg.local || this.oidc) return; // env admin or OIDC admins remain
+    if (!users.some((u) => u.role === 'admin')) {
+      throw new AuthError('Es muss mindestens ein Admin bleiben.', 409);
+    }
+  }
+
+  private save(users: StoredUser[]): void {
+    try {
+      this.settings.set({ users });
+    } catch (e) {
+      log.error('Benutzer nicht gespeichert', { error: String(e) });
+      throw new AuthError(`${this.settings.dir} ist nicht beschreibbar (Volume für DATA_DIR einhängen).`, 500);
+    }
+  }
+
+  private checkNew(name: unknown, password: unknown): { name: string; password: string } {
+    if (typeof name !== 'string' || !USER_NAME.test(name)) {
+      throw new AuthError('Benutzername: 1–64 Zeichen, Buchstaben, Ziffern, . _ @ -', 400);
+    }
+    if (typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > 1024) {
+      throw new AuthError(`Passwort: mindestens ${MIN_PASSWORD} Zeichen`, 400);
+    }
+    return { name, password };
+  }
+
+  async addUser(name: unknown, password: unknown, role: unknown): Promise<void> {
+    const n = this.checkNew(name, password);
+    if (this.localUsers().some((u) => u.name === n.name)) throw new AuthError('Benutzer existiert bereits', 409);
+    const users = [...this.settings.get().users, { name: n.name, hash: await hashPassword(n.password), role: (role === 'viewer' ? 'viewer' : 'admin') as Role }];
+    this.save(users);
+  }
+
+  async updateUser(by: Principal, name: string, patch: { role?: unknown; password?: unknown }): Promise<void> {
+    if (this.cfg.local?.user === name) throw new AuthError('Dieser Benutzer ist per Umgebung festgelegt (AUTH_LOCAL_USER).', 409);
+    const users = this.settings.get().users.map((u) => ({ ...u }));
+    const u = users.find((x) => x.name === name);
+    if (!u) throw new AuthError('Unbekannter Benutzer', 404);
+    if (patch.role !== undefined) {
+      if (patch.role !== 'admin' && patch.role !== 'viewer') throw new AuthError('Rolle: admin oder viewer', 400);
+      if (by.method === 'local' && by.user === name && patch.role !== 'admin') throw new AuthError('Die eigene Admin-Rolle lässt sich nicht entziehen.', 409);
+      u.role = patch.role;
+    }
+    if (patch.password !== undefined) u.hash = await hashPassword(this.checkNew(name, patch.password).password);
+    this.assertAdminRemains(users);
+    this.save(users);
+  }
+
+  deleteUser(by: Principal, name: string): void {
+    if (this.cfg.local?.user === name) throw new AuthError('Dieser Benutzer ist per Umgebung festgelegt (AUTH_LOCAL_USER).', 409);
+    if (by.method === 'local' && by.user === name) throw new AuthError('Das eigene Konto lässt sich nicht löschen.', 409);
+    const users = this.settings.get().users.filter((u) => u.name !== name);
+    if (users.length === this.settings.get().users.length) throw new AuthError('Unbekannter Benutzer', 404);
+    this.assertAdminRemains(users);
+    this.save(users);
+  }
+
   register(app: Hono, clientIp: (c: Context) => string): void {
+    const fail = (c: Context, e: unknown) => {
+      if (e instanceof AuthError) return c.json({ error: e.message }, e.status);
+      throw e;
+    };
+    const body = async (c: Context): Promise<Record<string, unknown>> => {
+      try {
+        const b = (await c.req.json()) as unknown;
+        return b && typeof b === 'object' ? (b as Record<string, unknown>) : {};
+      } catch {
+        return {};
+      }
+    };
+
     app.get('/api/auth/me', (c) => c.json(this.me(c)));
 
     app.post('/api/auth/login', async (c) => {
-      if (!this.sameOrigin(c)) return c.json({ error: 'Ungültige Herkunft' }, 403);
       if (!this.localAllowed()) return c.json({ error: 'Die lokale Anmeldung ist abgeschaltet.' }, 403);
       const ip = clientIp(c);
       const now = this.now();
@@ -138,18 +328,12 @@ export class Auth {
         c.header('Retry-After', String(f.until - now));
         return c.json({ error: 'Zu viele Fehlversuche. Bitte später erneut versuchen.' }, 429);
       }
-      let body: { username?: unknown; password?: unknown };
-      try {
-        body = await c.req.json();
-      } catch {
-        return c.json({ error: 'Ungültige Anfrage' }, 400);
-      }
-      const username = typeof body.username === 'string' ? body.username.slice(0, 64) : '';
-      const password = typeof body.password === 'string' ? body.password.slice(0, 1024) : '';
-      const local = this.cfg.local!;
-      const userOk = username === local.user;
-      const passOk = await verifyPassword(password, userOk ? local.passwordHash : DUMMY_HASH);
-      if (!userOk || !passOk) {
+      const b = await body(c);
+      const username = typeof b.username === 'string' ? b.username.slice(0, 64) : '';
+      const password = typeof b.password === 'string' ? b.password.slice(0, 1024) : '';
+      const user = this.localUsers().find((u) => u.name === username);
+      const passOk = await verifyPassword(password, user?.hash ?? DUMMY_HASH);
+      if (!user || !passOk) {
         const entry = f && f.until > now ? f : { count: 0, until: now + FAIL_WINDOW_S };
         entry.count++;
         this.fails.set(ip, entry);
@@ -158,15 +342,99 @@ export class Auth {
         return c.json({ error: 'Benutzername oder Passwort falsch.' }, 401);
       }
       this.fails.delete(ip);
-      this.setSession(c, { user: local.user, admin: true, method: 'local' });
-      log.info('Angemeldet (lokal)', { user: local.user, ip });
+      this.loginLocal(c, user);
+      log.info('Angemeldet (lokal)', { user: user.name, ip });
       return c.json({ ok: true });
     });
 
     app.post('/api/auth/logout', (c) => {
-      if (!this.sameOrigin(c)) return c.json({ error: 'Ungültige Herkunft' }, 403);
       this.clearSession(c);
       return c.json({ ok: true });
+    });
+
+    // First run: the first visitor from a private network creates the admin.
+    app.post('/api/setup', async (c) => {
+      if (this.mode() !== 'setup') return c.json({ error: 'Die Einrichtung ist bereits abgeschlossen.' }, 409);
+      if (!this.setupAllowed(c)) {
+        log.warn('Ersteinrichtung von außerhalb des lokalen Netzes abgewiesen', { ip: clientIp(c) });
+        return c.json({ error: 'Die Ersteinrichtung ist nur aus dem lokalen Netz möglich.' }, 403);
+      }
+      const b = await body(c);
+      try {
+        await this.addUser(b.username, b.password, 'admin');
+      } catch (e) {
+        return fail(c, e);
+      }
+      const u = this.settings.get().users[0]!;
+      this.loginLocal(c, u);
+      log.info('Ersteinrichtung: Admin angelegt', { user: u.name, ip: clientIp(c) });
+      return c.json({ ok: true });
+    });
+
+    // own password (local users)
+    app.post('/api/auth/password', async (c) => {
+      const s = this.session(c);
+      if (!s || s.method !== 'local') return c.json({ error: 'Nur für lokale Benutzer' }, 403);
+      const b = await body(c);
+      const u = this.localUsers().find((x) => x.name === s.user);
+      if (!u || u.env) return c.json({ error: 'Dieser Benutzer ist per Umgebung festgelegt (AUTH_LOCAL_USER).' }, 409);
+      if (typeof b.current !== 'string' || !(await verifyPassword(b.current, u.hash))) {
+        return c.json({ error: 'Aktuelles Passwort falsch.' }, 400);
+      }
+      try {
+        await this.updateUser({ user: s.user, admin: s.admin, method: 'local' }, s.user, { password: b.password });
+      } catch (e) {
+        return fail(c, e);
+      }
+      const fresh = this.settings.get().users.find((x) => x.name === s.user)!;
+      this.loginLocal(c, fresh);
+      log.info('Passwort geändert', { user: s.user });
+      return c.json({ ok: true });
+    });
+
+    const admin = (c: Context): Principal | undefined => {
+      const p = this.principal(c);
+      return p?.admin ? p : undefined;
+    };
+
+    app.post('/api/users', async (c) => {
+      const p = admin(c);
+      if (!p) return c.json({ error: 'Nur für Admins' }, 403);
+      const b = await body(c);
+      try {
+        await this.addUser(b.name, b.password, b.role);
+      } catch (e) {
+        return fail(c, e);
+      }
+      log.info('Benutzer angelegt', { user: b.name, role: b.role, by: p.user });
+      return c.json({ users: this.users() });
+    });
+
+    app.put('/api/users/:name', async (c) => {
+      const p = admin(c);
+      if (!p) return c.json({ error: 'Nur für Admins' }, 403);
+      const b = await body(c);
+      const name = c.req.param('name');
+      try {
+        await this.updateUser(p, name, { role: b.role, password: b.password });
+      } catch (e) {
+        return fail(c, e);
+      }
+      log.info('Benutzer geändert', { user: name, by: p.user, role: b.role, password: b.password !== undefined });
+      return c.json({ users: this.users() });
+    });
+
+    app.delete('/api/users/:name', (c) => {
+      const p = admin(c);
+      if (!p) return c.json({ error: 'Nur für Admins' }, 403);
+      const name = c.req.param('name');
+      try {
+        this.deleteUser(p, name);
+      } catch (e) {
+        return fail(c, e);
+      }
+      log.info('Benutzer gelöscht', { user: name, by: p.user });
+      return c.json({ users: this.users() });
     });
 
     app.get('/auth/oidc/start', async (c) => {
@@ -202,49 +470,13 @@ export class Auth {
           log.warn('OIDC-Anmeldung ohne erlaubte Gruppe', { user: id.user });
           return c.redirect('/?auth_error=forbidden', 302);
         }
-        const admin = this.oidc.isAdmin(id.groups);
-        this.setSession(c, { user: id.user, admin, method: 'oidc' });
-        log.info('Angemeldet (OIDC)', { user: id.user, admin });
+        const isAdmin = this.oidc.isAdmin(id.groups);
+        this.setSession(c, { user: id.user, admin: isAdmin, method: 'oidc' });
+        log.info('Angemeldet (OIDC)', { user: id.user, admin: isAdmin });
         return c.redirect('/', 302);
       } catch (e) {
         return c.redirect(`/?auth_error=${e instanceof OidcError ? e.code : 'rejected'}`, 302);
       }
-    });
-
-    const settingsView = (): SettingsResponse => ({
-      localLoginEnabled: this.localAllowed(),
-      localConfigured: Boolean(this.cfg.local),
-      oidcConfigured: Boolean(this.oidc),
-      writable: this.settings.writable(),
-    });
-
-    app.get('/api/settings', (c) => {
-      const s = this.session(c);
-      if (!s?.admin) return c.json({ error: 'Nur für Admins' }, 403);
-      return c.json(settingsView());
-    });
-
-    app.put('/api/settings', async (c) => {
-      const s = this.session(c);
-      if (!s?.admin) return c.json({ error: 'Nur für Admins' }, 403);
-      let body: { localLoginEnabled?: unknown };
-      try {
-        body = await c.req.json();
-      } catch {
-        return c.json({ error: 'Ungültige Anfrage' }, 400);
-      }
-      if (typeof body.localLoginEnabled !== 'boolean') return c.json({ error: 'Ungültige Anfrage' }, 400);
-      if (!body.localLoginEnabled && !this.oidc) {
-        return c.json({ error: 'Ohne OIDC lässt sich die lokale Anmeldung nicht abschalten.' }, 409);
-      }
-      try {
-        this.settings.set({ localLoginEnabled: body.localLoginEnabled });
-      } catch (e) {
-        log.error('Einstellung nicht gespeichert', { error: String(e) });
-        return c.json({ error: 'DATA_DIR ist nicht beschreibbar (Volume einhängen).' }, 500);
-      }
-      log.info(`Lokale Anmeldung ${body.localLoginEnabled ? 'eingeschaltet' : 'abgeschaltet'}`, { by: s.user });
-      return c.json(settingsView());
     });
   }
 }

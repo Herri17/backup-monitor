@@ -13,6 +13,8 @@ export interface Session {
   method: AuthMethod;
   /** expiry, unix seconds */
   exp: number;
+  /** local users: fingerprint of the password hash, so a new password ends old sessions */
+  pv?: string;
 }
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString('base64url');
@@ -42,5 +44,7 @@ export function readSession(token: string | undefined, key: Buffer, now: number)
   const s = verifyValue<Partial<Session>>(token, key);
   if (!s || typeof s.user !== 'string' || typeof s.exp !== 'number' || s.exp <= now) return undefined;
   if (s.method !== 'local' && s.method !== 'oidc') return undefined;
-  return { user: s.user, admin: s.admin === true, method: s.method, exp: s.exp };
+  const out: Session = { user: s.user, admin: s.admin === true, method: s.method, exp: s.exp };
+  if (typeof s.pv === 'string') out.pv = s.pv;
+  return out;
 }

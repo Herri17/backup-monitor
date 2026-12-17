@@ -1,12 +1,13 @@
 // Themes: built-in ones ship with the frontend (dist/web/themes/<id>/), custom
-// ones are folders in THEMES_DIR (a read-only volume). A theme is a folder with
+// ones are folders in THEMES_DIR (a read-only volume) or uploaded in the UI
+// (DATA_DIR/themes, removable there). A theme is a folder with
 // theme.css (required) plus optional theme.json, logos and favicons; missing
 // optional files fall back to the theme named in "extends", then to neutral.
 // See docs/themes.md.
 
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import type { ThemeInfo, ThemesResponse } from '../shared/types.ts';
+import type { ThemeAdminInfo, ThemeInfo, ThemesResponse } from '../shared/types.ts';
 import { log } from './log.ts';
 
 export const BUILTIN_THEMES = ['neutral', 'bogerpass'] as const;
@@ -24,13 +25,16 @@ export const THEME_FILES: Record<string, string> = {
   'apple-touch-icon.png': 'image/png',
 };
 
-const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const MAX_FILE = 512 * 1024;
+export const THEME_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const ID = THEME_ID;
+export const MAX_THEME_FILE = 512 * 1024;
+const MAX_FILE = MAX_THEME_FILE;
 const RESCAN_MS = 10_000;
 
 interface ThemeEntry extends ThemeInfo {
   dir: string;
   extends?: string;
+  removable: boolean;
 }
 
 interface ThemeJson {
@@ -60,9 +64,9 @@ function isFile(path: string): boolean {
   }
 }
 
-function entry(id: string, dir: string, custom: boolean): ThemeEntry {
+function entry(id: string, dir: string, custom: boolean, removable = false): ThemeEntry {
   const j = readJson(dir);
-  const e: ThemeEntry = { id, dir, custom, label: typeof j.label === 'string' && j.label.trim() ? j.label.trim().slice(0, 40) : id };
+  const e: ThemeEntry = { id, dir, custom, removable, label: typeof j.label === 'string' && j.label.trim() ? j.label.trim().slice(0, 40) : id };
   if (typeof j.extends === 'string' && (BUILTIN_THEMES as readonly string[]).includes(j.extends)) e.extends = j.extends;
   const tc: { light?: string; dark?: string } = {};
   if (typeof j.themeColor?.light === 'string' && COLOR.test(j.themeColor.light)) tc.light = j.themeColor.light;
@@ -76,11 +80,13 @@ export class Themes {
   private scannedAt = 0;
   private readonly builtin: ThemeEntry[];
   private readonly customDir: string;
+  private readonly uploadDir: string | undefined;
   private readonly now: () => number;
   readonly defaultId: string;
 
-  constructor(builtinDir: string, customDir: string, defaultId: string, now: () => number = Date.now) {
+  constructor(builtinDir: string, customDir: string, defaultId: string, now: () => number = Date.now, uploadDir?: string) {
     this.customDir = customDir;
+    this.uploadDir = uploadDir;
     this.defaultId = defaultId;
     this.now = now;
     this.builtin = BUILTIN_THEMES.map((id) => entry(id, join(builtinDir, id), false));
@@ -88,22 +94,15 @@ export class Themes {
     if (!this.get(defaultId)) log.warn(`THEME "${defaultId}" nicht gefunden, nutze "${FALLBACK_THEME}"`);
   }
 
-  private rescan(): void {
-    this.scannedAt = this.now();
+  private scanDir(base: string, removable: boolean, taken: Set<string>): ThemeEntry[] {
     const found: ThemeEntry[] = [];
     let names: string[] = [];
-    try {
-      names = readdirSync(this.customDir);
-    } catch {
-      this.custom = [];
-      return; // no custom themes mounted
-    }
     let root: string;
     try {
-      root = realpathSync(this.customDir);
+      names = readdirSync(base);
+      root = realpathSync(base);
     } catch {
-      this.custom = [];
-      return;
+      return found; // folder missing: no themes there
     }
     for (const name of names.sort()) {
       if (!ID.test(name)) continue;
@@ -111,9 +110,13 @@ export class Themes {
         log.warn(`Eigenes Theme "${name}" ignoriert: Name ist für ein eingebautes Theme reserviert`);
         continue;
       }
+      if (taken.has(name)) {
+        log.warn(`Hochgeladenes Theme "${name}" ignoriert: gleichnamiges Theme in THEMES_DIR`);
+        continue;
+      }
       let dir: string;
       try {
-        dir = realpathSync(join(this.customDir, name));
+        dir = realpathSync(join(base, name));
       } catch {
         continue;
       }
@@ -122,9 +125,16 @@ export class Themes {
         log.warn(`Eigenes Theme "${name}" ignoriert: theme.css fehlt oder ist größer als 512 KB`);
         continue;
       }
-      found.push(entry(name, dir, true));
+      found.push(entry(name, dir, true, removable));
     }
-    this.custom = found;
+    return found;
+  }
+
+  private rescan(): void {
+    this.scannedAt = this.now();
+    const mounted = this.scanDir(this.customDir, false, new Set());
+    const uploaded = this.uploadDir ? this.scanDir(this.uploadDir, true, new Set(mounted.map((t) => t.id))) : [];
+    this.custom = [...mounted, ...uploaded];
   }
 
   private all(): ThemeEntry[] {
@@ -146,6 +156,41 @@ export class Themes {
       default: this.resolvedDefault(),
       themes: this.all().map(({ id, label, custom, themeColor }) => ({ id, label, custom, ...(themeColor ? { themeColor } : {}) })),
     };
+  }
+
+  /** For the settings page: which themes can be deleted there. */
+  adminList(): ThemeAdminInfo[] {
+    return this.all().map(({ id, label, custom, themeColor, removable }) => ({ id, label, custom, removable, ...(themeColor ? { themeColor } : {}) }));
+  }
+
+  exists(id: string): boolean {
+    return Boolean(this.get(id));
+  }
+
+  /** Writes an uploaded theme to DATA_DIR/themes/<id> (replacing an older upload). */
+  install(id: string, files: Map<string, Buffer>): void {
+    if (!this.uploadDir) throw new Error('Kein Ordner für hochgeladene Designs');
+    if (!ID.test(id) || (BUILTIN_THEMES as readonly string[]).includes(id)) throw new Error(`Ungültiger Name "${id}"`);
+    if (this.all().some((t) => t.id === id && !t.removable)) throw new Error(`"${id}" ist bereits als festes Design vorhanden`);
+    mkdirSync(this.uploadDir, { recursive: true });
+    const tmp = join(this.uploadDir, `.${id}.${process.pid}.tmp`);
+    rmSync(tmp, { recursive: true, force: true });
+    mkdirSync(tmp);
+    for (const [name, body] of files) {
+      if (!THEME_FILES[name]) continue;
+      writeFileSync(join(tmp, name), body, { mode: 0o644 });
+    }
+    const target = join(this.uploadDir, id);
+    rmSync(target, { recursive: true, force: true });
+    renameSync(tmp, target);
+    this.rescan();
+  }
+
+  remove(id: string): void {
+    const t = this.get(id);
+    if (!t?.removable || !this.uploadDir) throw new Error('Nur hochgeladene Designs lassen sich löschen');
+    rmSync(join(this.uploadDir, id), { recursive: true, force: true });
+    this.rescan();
   }
 
   /**

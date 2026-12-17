@@ -5,10 +5,14 @@
 //   local-login status         show whether the local login is switched on
 //   local-login enable         switch the local login on again (e.g. after an OIDC outage)
 //   local-login disable        switch it off (only effective with OIDC configured)
+//   user list                  local users and roles
+//   user add <name> [viewer]   add a user (admin unless "viewer"), asks for the password
+//   user password <name>       set a new password (e.g. when locked out)
+//   user remove <name>         delete a user
 
 import { stdin, stdout } from 'node:process';
 import { hashPassword } from './auth/password.ts';
-import { SettingsStore } from './settings.ts';
+import { SettingsStore, USER_NAME, type StoredUser } from './settings.ts';
 
 const DATA_DIR = process.env.DATA_DIR?.trim() || '/data';
 
@@ -84,9 +88,80 @@ async function main(): Promise<number> {
       return 0;
     }
   }
+  if (cmd === 'user') {
+    const store = new SettingsStore(DATA_DIR);
+    const name = process.argv[4];
+    const users = store.get().users;
+    const save = (list: StoredUser[], msg: string) => {
+      try {
+        store.set({ users: list });
+      } catch (e) {
+        console.error(`Nicht gespeichert: ${DATA_DIR} ist nicht beschreibbar (${String(e)})`);
+        return 1;
+      }
+      console.log(`${msg} Gilt sofort, ohne Neustart.`);
+      return 0;
+    };
+    const askPassword = async (): Promise<string | undefined> => {
+      const pw = await readHidden('Passwort: ');
+      if (pw.length < 12) {
+        console.error('Mindestens 12 Zeichen.');
+        return undefined;
+      }
+      if (stdin.isTTY && (await readHidden('Wiederholen: ')) !== pw) {
+        console.error('Die Eingaben stimmen nicht überein.');
+        return undefined;
+      }
+      return pw;
+    };
+    if (arg === 'list') {
+      if (users.length === 0) console.log(`Keine lokalen Benutzer in ${store.file}`);
+      for (const u of users) console.log(`${u.name}\t${u.role}`);
+      return 0;
+    }
+    if (arg === 'add' && name) {
+      if (!USER_NAME.test(name)) {
+        console.error('Benutzername: 1–64 Zeichen, Buchstaben, Ziffern, . _ @ -');
+        return 1;
+      }
+      if (users.some((u) => u.name === name)) {
+        console.error('Benutzer existiert bereits.');
+        return 1;
+      }
+      const pw = await askPassword();
+      if (!pw) return 1;
+      const role = process.argv[5] === 'viewer' ? 'viewer' : 'admin';
+      return save([...users, { name, hash: await hashPassword(pw), role }], `Benutzer ${name} (${role}) angelegt.`);
+    }
+    if (arg === 'password' && name) {
+      const u = users.find((x) => x.name === name);
+      if (!u) {
+        console.error('Unbekannter Benutzer.');
+        return 1;
+      }
+      const pw = await askPassword();
+      if (!pw) return 1;
+      const hash = await hashPassword(pw);
+      return save(
+        users.map((x) => (x.name === u.name ? { ...x, hash } : x)),
+        `Passwort für ${name} gesetzt, bestehende Anmeldungen enden.`,
+      );
+    }
+    if (arg === 'remove' && name) {
+      if (!users.some((u) => u.name === name)) {
+        console.error('Unbekannter Benutzer.');
+        return 1;
+      }
+      return save(users.filter((u) => u.name !== name), `Benutzer ${name} gelöscht.`);
+    }
+  }
   console.error(`Aufruf:
   node server/cli.ts hash-password
-  node server/cli.ts local-login status|enable|disable`);
+  node server/cli.ts local-login status|enable|disable
+  node server/cli.ts user list
+  node server/cli.ts user add <name> [viewer]
+  node server/cli.ts user password <name>
+  node server/cli.ts user remove <name>`);
   return 2;
 }
 

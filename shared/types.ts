@@ -240,13 +240,24 @@ export interface ThemesResponse {
   themes: ThemeInfo[];
 }
 
+export type AuthMode = 'login' | 'proxy' | 'setup' | 'open';
+
 export interface AuthMeResponse {
+  /**
+   * login: own login (local users and/or OIDC)
+   * proxy: no own login, only a reverse proxy (TRUSTED_PROXIES) in front; everybody behind it is admin
+   * setup: fresh installation, the first visitor from a private network creates the admin
+   * open:  demo mode (MOCK) without login
+   */
+  mode: AuthMode;
   /** The monitor has its own login (local and/or OIDC). */
   required: boolean;
   authenticated: boolean;
   user?: string;
   admin?: boolean;
-  method?: 'local' | 'oidc';
+  method?: 'local' | 'oidc' | 'proxy';
+  /** Setup mode: this client may create the admin (private network). */
+  setupAllowed?: boolean;
   methods: {
     /** Local login configured and switched on. */
     local: boolean;
@@ -254,10 +265,120 @@ export interface AuthMeResponse {
   };
 }
 
-export interface SettingsResponse {
-  localLoginEnabled: boolean;
-  localConfigured: boolean;
-  oidcConfigured: boolean;
-  /** DATA_DIR can be written (otherwise the switch cannot be saved). */
+export type SettingsSection = 'access' | 'oidc' | 'display' | 'evaluation' | 'advanced';
+
+export interface SettingsField {
+  key: string;
+  section: SettingsSection;
+  label: string;
+  kind: 'text' | 'number' | 'select' | 'secret' | 'list';
+  help?: string;
+  placeholder?: string;
+  options?: { value: string; label: string }[];
+  min?: number;
+  max?: number;
+  /** Value used when nothing is set. */
+  default?: string;
+  /** Shown under "Erweitert" of its section. */
+  advanced?: boolean;
+}
+
+export interface SettingsFieldState extends SettingsField {
+  /** Effective value (never for secrets). */
+  value: string;
+  /** Set in the environment: wins, cannot be changed in the UI. */
+  locked: boolean;
+  /** Secrets: a value is set (environment or UI). */
+  secretSet?: boolean;
+}
+
+export interface InstanceEndpoint {
+  url: string;
+  /** SHA-256, "AA:BB:…"; empty = system CAs. */
+  fingerprint: string;
+}
+
+export interface InstanceSettings {
+  id: string;
+  label: string;
+  endpoints: InstanceEndpoint[];
+  tokenId: string;
+  secretSet: boolean;
+  /** Defined in the environment: read-only in the UI. */
+  locked: boolean;
+}
+
+export interface InstanceInput {
+  id: string;
+  label: string;
+  endpoints: InstanceEndpoint[];
+  tokenId: string;
+  /** New secret; omitted = keep the stored one. */
+  secret?: string;
+}
+
+export interface UserInfo {
+  name: string;
+  role: 'admin' | 'viewer';
+  /** From AUTH_LOCAL_USER (environment): cannot be changed in the UI. */
+  env?: boolean;
+}
+
+export interface ThemeAdminInfo extends ThemeInfo {
+  /** Uploaded in the UI (DATA_DIR/themes): can be deleted there. */
+  removable: boolean;
+}
+
+export interface SettingsView {
+  /** DATA_DIR is writable; otherwise nothing can be saved. */
   writable: boolean;
+  dataDir: string;
+  /** Saved values were invalid at start; the monitor runs with the environment only. */
+  configError?: string;
+  mode: AuthMode;
+  fields: SettingsFieldState[];
+  instances: {
+    pve: InstanceSettings[];
+    pbs: InstanceSettings[];
+    /** PVE_INSTANCES / PBS_INSTANCES set in the environment: list fixed. */
+    pveLocked: boolean;
+    pbsLocked: boolean;
+  };
+  users: UserInfo[];
+  localLoginEnabled: boolean;
+  oidcConfigured: boolean;
+  themes: ThemeAdminInfo[];
+  /** IP of this request as the monitor sees it (for TRUSTED_PROXIES). */
+  clientIp: string;
+  mock: boolean;
+}
+
+export interface SettingsUpdate {
+  /** Field values; null or '' = remove (back to default). Secrets: null = remove, string = new. */
+  values?: Record<string, string | null>;
+  instances?: { pve?: InstanceInput[]; pbs?: InstanceInput[] };
+  localLoginEnabled?: boolean;
+}
+
+export interface InstanceTestRequest {
+  type: 'pve' | 'pbs';
+  endpoints: InstanceEndpoint[];
+  tokenId: string;
+  secret?: string;
+  /** Use the stored secret of this instance when no secret is given. */
+  id?: string;
+}
+
+export interface InstanceTestResult {
+  ok: boolean;
+  /** Per endpoint: version or error. */
+  results: { url: string; ok: boolean; version?: string; error?: string }[];
+}
+
+export interface FingerprintResult {
+  fingerprint: string;
+  subject?: string;
+  issuer?: string;
+  validTo?: string;
+  selfSigned: boolean;
 }

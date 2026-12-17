@@ -1,29 +1,83 @@
-// Small persistent settings in DATA_DIR/settings.json, written by the UI
-// (admins) and by the CLI (server/cli.ts). Read with a short cache, so a
-// change from the CLI applies to the running server within a second.
+// Persistent settings in DATA_DIR/settings.json, written by the UI (admins)
+// and the CLI (server/cli.ts):
+//   values   configuration set in the UI, same keys as the environment variables
+//   secrets  the same for secret keys, encrypted with AES-256-GCM
+//   users    local users (scrypt hashes) with role admin or viewer
+// Environment variables always win over values from this file (see config.ts).
+// Read with a short cache, so a change from the CLI applies within a second.
 
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { log } from './log.ts';
+
+export type Role = 'admin' | 'viewer';
+
+export interface StoredUser {
+  name: string;
+  /** scrypt hash, see auth/password.ts */
+  hash: string;
+  role: Role;
+}
 
 export interface Settings {
   /** Local login (user + password) allowed. Only effective when OIDC is configured. */
   localLoginEnabled: boolean;
+  values: Record<string, string>;
+  /** Encrypted values ("v1.<iv>.<tag>.<data>", base64url). */
+  secrets: Record<string, string>;
+  users: StoredUser[];
 }
 
-const DEFAULTS: Settings = { localLoginEnabled: true };
+export const USER_NAME = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/;
+
+const empty = (): Settings => ({ localLoginEnabled: true, values: {}, secrets: {}, users: [] });
+
+function strings(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (v && typeof v === 'object') {
+    for (const [k, s] of Object.entries(v)) if (/^[A-Z][A-Z0-9_]*$/.test(k) && typeof s === 'string') out[k] = s;
+  }
+  return out;
+}
+
+function users(v: unknown): StoredUser[] {
+  if (!Array.isArray(v)) return [];
+  const out: StoredUser[] = [];
+  for (const u of v as Partial<StoredUser>[]) {
+    if (typeof u?.name !== 'string' || !USER_NAME.test(u.name) || typeof u.hash !== 'string') continue;
+    if (out.some((o) => o.name === u.name)) continue;
+    out.push({ name: u.name, hash: u.hash, role: u.role === 'viewer' ? 'viewer' : 'admin' });
+  }
+  return out;
+}
+
+/** Parses settings.json; unknown fields are dropped, v1 files (only the switch) are read as well. */
+export function parseSettings(raw: unknown): Settings {
+  const s = empty();
+  if (!raw || typeof raw !== 'object') return s;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.localLoginEnabled === 'boolean') s.localLoginEnabled = r.localLoginEnabled;
+  s.values = strings(r.values);
+  s.secrets = strings(r.secrets);
+  s.users = users(r.users);
+  return s;
+}
 
 export class SettingsStore {
   readonly file: string;
+  readonly dir: string;
   private cache: { at: number; mtime: number; value: Settings } | undefined;
-  private readonly dir: string;
   private readonly now: () => number;
+  private key: Buffer | undefined;
+  private readonly keySecret: string | undefined;
 
-  constructor(dir: string, now: () => number = Date.now) {
+  /** keySecret: SETTINGS_KEY (any length ≥ 32); otherwise DATA_DIR/settings.key is used. */
+  constructor(dir: string, opts: { now?: () => number; keySecret?: string } = {}) {
     this.dir = dir;
     this.file = join(dir, 'settings.json');
-    this.now = now;
+    this.now = opts.now ?? Date.now;
+    this.keySecret = opts.keySecret;
   }
 
   get(): Settings {
@@ -39,23 +93,21 @@ export class SettingsStore {
       this.cache.at = t;
       return this.cache.value;
     }
-    let value = { ...DEFAULTS };
+    let value = empty();
     if (mtime) {
       try {
-        const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<Settings>;
-        if (typeof raw.localLoginEnabled === 'boolean') value.localLoginEnabled = raw.localLoginEnabled;
+        value = parseSettings(JSON.parse(readFileSync(this.file, 'utf8')));
       } catch (e) {
         log.warn('settings.json unlesbar, nutze Standardwerte', { error: String(e) });
-        value = { ...DEFAULTS };
       }
     }
     this.cache = { at: t, mtime, value };
     return value;
   }
 
-  /** Writes atomically. Throws if DATA_DIR is not writable. */
+  /** Writes atomically (mode 600). Throws if DATA_DIR is not writable. */
   set(patch: Partial<Settings>): Settings {
-    const value = { ...this.get(), ...patch };
+    const value: Settings = { ...this.get(), ...patch };
     mkdirSync(this.dir, { recursive: true });
     const tmp = `${this.file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
@@ -74,6 +126,60 @@ export class SettingsStore {
     } catch {
       return false;
     }
+  }
+
+  // ---- secrets ----
+
+  private secretKey(create: boolean): Buffer | undefined {
+    if (this.key) return this.key;
+    if (this.keySecret) return (this.key = createHash('sha256').update(this.keySecret).digest());
+    const file = join(this.dir, 'settings.key');
+    try {
+      const hex = readFileSync(file, 'utf8').trim();
+      if (/^[0-9a-f]{64}$/.test(hex)) return (this.key = Buffer.from(hex, 'hex'));
+    } catch {
+      /* create below */
+    }
+    if (!create) return undefined;
+    const key = randomBytes(32);
+    mkdirSync(this.dir, { recursive: true });
+    writeFileSync(file, key.toString('hex') + '\n', { mode: 0o600, flag: 'wx' });
+    chmodSync(file, 0o600);
+    return (this.key = key);
+  }
+
+  encrypt(plain: string): string {
+    const key = this.secretKey(true)!;
+    const iv = randomBytes(12);
+    const c = createCipheriv('aes-256-gcm', key, iv);
+    const data = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+    return ['v1', iv.toString('base64url'), c.getAuthTag().toString('base64url'), data.toString('base64url')].join('.');
+  }
+
+  /** undefined if the key is missing or the value was not encrypted with it. */
+  decrypt(blob: string): string | undefined {
+    const [v, iv, tag, data] = blob.split('.');
+    const key = this.secretKey(false);
+    if (v !== 'v1' || !iv || !tag || data === undefined || !key) return undefined;
+    try {
+      const d = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
+      d.setAuthTag(Buffer.from(tag, 'base64url'));
+      return Buffer.concat([d.update(Buffer.from(data, 'base64url')), d.final()]).toString('utf8');
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** values + decrypted secrets as one env-like map. Undecryptable secrets are left out (and logged). */
+  overlay(): Record<string, string> {
+    const s = this.get();
+    const out: Record<string, string> = { ...s.values };
+    for (const [k, blob] of Object.entries(s.secrets)) {
+      const plain = this.decrypt(blob);
+      if (plain === undefined) log.warn(`Gespeichertes Secret ${k} nicht entschlüsselbar (settings.key/SETTINGS_KEY geändert?)`);
+      else out[k] = plain;
+    }
+    return out;
   }
 }
 

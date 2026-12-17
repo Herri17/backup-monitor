@@ -6,15 +6,12 @@ import { getRequestListener } from '@hono/node-server';
 import { Hono } from 'hono';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../server/api.ts';
-import { Auth } from '../server/auth/auth.ts';
 import { Oidc } from '../server/auth/oidc.ts';
 import { hashPassword, verifyPassword } from '../server/auth/password.ts';
 import { readSession, signValue } from '../server/auth/session.ts';
-import { loadConfig, type Config } from '../server/config.ts';
-import type { Service } from '../server/service.ts';
+import { loadConfig, type Config, type OidcConfig } from '../server/config.ts';
+import { Runtime } from '../server/runtime.ts';
 import { SettingsStore } from '../server/settings.ts';
-import { Themes } from '../server/themes.ts';
 
 const KEY = Buffer.alloc(32, 7);
 const PASSWORD = 'richtig-langes-passwort';
@@ -24,21 +21,25 @@ beforeAll(async () => {
   HASH = await hashPassword(PASSWORD);
 });
 
-const fakeService = {
-  status: (user?: string) => ({ ok: true, ...(user ? { user } : {}) }),
-  model: () => ({ generatedAt: 0, guests: [], orphans: [] }),
-} as unknown as Service;
-
 function config(extra: Record<string, string>): Config {
   return loadConfig({ MOCK: '1', ...extra });
 }
 
-function makeApp(cfg: Config, opts: { oidc?: Oidc; dataDir?: string } = {}) {
+function makeApp(vars: Record<string, string>, opts: { oidcFactory?: (c: OidcConfig) => Oidc; dataDir?: string } = {}) {
   const dataDir = opts.dataDir ?? mkdtempSync(join(tmpdir(), 'bm-data-'));
   const settings = new SettingsStore(dataDir);
-  const auth = new Auth(cfg, settings, KEY, opts.oidc ? { oidc: opts.oidc } : {});
-  const themes = new Themes(join(import.meta.dirname, '..', 'web', 'public', 'themes'), '/nope', 'neutral');
-  return { app: createApp(cfg, fakeService, '/nope', themes, auth), settings, auth };
+  const rt = new Runtime({
+    env: { MOCK: '1', DATA_DIR: dataDir, THEMES_DIR: '/nope', ...vars },
+    store: settings,
+    staticDir: join(import.meta.dirname, '..', 'web', 'public'),
+    sessionKey: KEY,
+    collect: false,
+    ...(opts.oidcFactory ? { oidcFactory: opts.oidcFactory } : {}),
+  });
+  rt.start();
+  // the handler is swapped on every settings change
+  const app = { request: (input: string, init?: RequestInit) => rt.app.request(input, init) } as unknown as Hono;
+  return { app, settings, rt };
 }
 
 function cookieOf(res: Response): string {
@@ -98,8 +99,8 @@ describe('auth config', () => {
 });
 
 describe('without own login', () => {
-  it('keeps the API open as before', async () => {
-    const { app } = makeApp(config({}));
+  it('keeps the API open in demo mode', async () => {
+    const { app } = makeApp({});
     expect((await app.request('/api/status')).status).toBe(200);
     const me = await (await app.request('/api/auth/me')).json();
     expect(me).toMatchObject({ required: false, authenticated: true });
@@ -107,7 +108,7 @@ describe('without own login', () => {
 });
 
 describe('local login', () => {
-  const cfg = () => config({ AUTH_LOCAL_USER: 'admin', AUTH_LOCAL_PASSWORD_HASH: HASH });
+  const cfg = () => ({ AUTH_LOCAL_USER: 'admin', AUTH_LOCAL_PASSWORD_HASH: HASH });
 
   it('protects the API, logs in, logs out', async () => {
     const { app } = makeApp(cfg());
@@ -208,7 +209,7 @@ describe('OIDC', () => {
   afterAll(() => server?.close());
 
   function oidcSetup(extra: Record<string, string> = {}, dataDir?: string) {
-    const cfg = config({
+    const vars = {
       AUTH_LOCAL_USER: 'admin',
       AUTH_LOCAL_PASSWORD_HASH: HASH,
       OIDC_ISSUER: 'https://placeholder.example.com',
@@ -216,9 +217,10 @@ describe('OIDC', () => {
       OIDC_CLIENT_SECRET: 'secret',
       PUBLIC_URL: 'http://monitor.test',
       ...extra,
-    });
-    cfg.auth.oidc!.issuer = issuer; // the test provider runs on http
-    return makeApp(cfg, { oidc: new Oidc(cfg.auth.oidc!, { allowInsecure: true }), ...(dataDir ? { dataDir } : {}) });
+    };
+    // the test provider runs on http
+    const oidcFactory = (c: OidcConfig) => new Oidc({ ...c, issuer }, { allowInsecure: true });
+    return makeApp(vars, { oidcFactory, ...(dataDir ? { dataDir } : {}) });
   }
 
   async function login(app: Hono): Promise<Response> {
