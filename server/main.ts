@@ -11,6 +11,7 @@ import { ApiClient } from './http/client.ts';
 import { log, setLogLevel } from './log.ts';
 import { createMockSources } from './mock/mock.ts';
 import { Service } from './service.ts';
+import { Themes } from './themes.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -44,7 +45,9 @@ async function main(): Promise<void> {
   const sources = config.mock ? createMockSources() : realSources(config);
   const collector = new Collector(config, sources.pve, sources.pbs);
   const service = new Service(config, collector);
-  const app = createApp(config, service, process.env.STATIC_DIR ?? join(root, 'dist', 'web'));
+  const staticDir = process.env.STATIC_DIR ?? join(root, 'dist', 'web');
+  const themes = new Themes(join(staticDir, 'themes'), config.themesDir, config.theme);
+  const app = createApp(config, service, staticDir, themes);
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
     log.info(`PBS Monitor lauscht auf ${config.host}:${info.port}${config.mock ? ' (Mock-Daten)' : ''}`, {

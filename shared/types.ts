@@ -225,3 +225,17 @@ export interface TaskLogResponse {
 export interface NotesResponse {
   notes: string;
 }
+
+export interface ThemeInfo {
+  id: string;
+  label: string;
+  /** Folder in THEMES_DIR instead of a built-in theme. */
+  custom: boolean;
+  themeColor?: { light?: string; dark?: string };
+}
+
+export interface ThemesResponse {
+  /** THEME, or neutral if that theme does not exist. */
+  default: string;
+  themes: ThemeInfo[];
+}

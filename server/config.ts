@@ -33,6 +33,10 @@ export interface Config {
   displayTimeZone: string;
   /** Free text in the page footer; empty = none. */
   footerText: string;
+  /** Default theme id (built-in or a folder in themesDir). */
+  theme: string;
+  /** Folder with custom themes (usually a read-only volume). */
+  themesDir: string;
   scheduleTimeZone: string;
   staleHours: number;
   staleOverrides: Map<number, number>;
@@ -63,6 +67,12 @@ const base = z.object({
   STALE_OVERRIDES: z.string().default(''),
   TRUSTED_PROXIES: z.string().default(''),
   FOOTER_TEXT: z.string().trim().max(200).default('Nur lesend.'),
+  THEME: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'a-z, 0-9 und -, höchstens 40 Zeichen')
+    .default('neutral'),
+  THEMES_DIR: z.string().trim().min(1).default('/themes'),
   HISTORY_DAYS: intIn(1, 365, 45),
   POLL_FAST: intIn(2, 600, 10),
   POLL_TASKS: intIn(10, 3600, 60),
@@ -197,6 +207,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mock,
     displayTimeZone: displayTz,
     footerText: b.FOOTER_TEXT,
+    theme: b.THEME,
+    themesDir: b.THEMES_DIR,
     scheduleTimeZone: scheduleTz,
     staleHours: b.STALE_HOURS,
     staleOverrides: parseOverrides(b.STALE_OVERRIDES),

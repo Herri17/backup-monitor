@@ -1,0 +1,49 @@
+/* Neutral: brand-free default. Palette after the "neutral" theme of PrintQueue
+   (cool grey, blue accent). Status colours meet WCAG AA on surface and bg and
+   are always shown with icon and text. */
+
+:root {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --text: #1f2328;
+  --text-muted: #59636e;
+  --accent: #8fb3e8; /* decorative only */
+  --accent-strong: #1f5fbf; /* links, focus, brand */
+  --on-accent: #ffffff;
+  --border: #e1e4e8;
+  --ok: #1e6b3a;
+  --warn: #7a4b00;
+  --err: #b42318;
+  --run: #1f4f8a;
+  --unknown: #59636e;
+  --tint: 10%;
+  --backdrop: rgb(15 18 22 / 55%);
+  --radius: 8px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px rgb(31 35 40 / 6%), 0 2px 8px rgb(31 35 40 / 4%);
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-brand: var(--font);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+:root[data-scheme='dark'] {
+  --bg: #0f1216;
+  --surface: #171b21;
+  --surface-2: #1e232a;
+  --text: #e6eaef;
+  --text-muted: #9aa4af;
+  --accent: #7fb0f5;
+  --accent-strong: #7fb0f5;
+  --on-accent: #0f1216;
+  --border: #2a313a;
+  --ok: #8fd4a6;
+  --warn: #f2c979;
+  --err: #f0a3a3;
+  --run: #9cc3f0;
+  --unknown: #9aa4af;
+  --tint: 14%;
+  --shadow: none;
+  color-scheme: dark;
+}

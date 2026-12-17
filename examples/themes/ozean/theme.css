@@ -1,0 +1,20 @@
+/* Example theme "Ozean": builds on "neutral" (theme.json → extends) and only
+   changes the colours below. Everything not set here comes from neutral. */
+
+:root {
+  --bg: #f3f8f9;
+  --surface-2: #e8f1f3;
+  --accent: #7cc2cc;
+  --accent-strong: #0b6e7a;
+  --border: #d5e4e7;
+}
+
+:root[data-scheme='dark'] {
+  --bg: #0c1517;
+  --surface: #13201f;
+  --surface-2: #1a2a2b;
+  --accent: #6fd0db;
+  --accent-strong: #6fd0db;
+  --on-accent: #0c1517;
+  --border: #25393b;
+}

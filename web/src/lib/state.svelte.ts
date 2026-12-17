@@ -1,6 +1,6 @@
-// Global reactive state: clock, routing, theme, polled data.
+// Global reactive state: clock, routing, colour scheme, design, polled data.
 
-import type { GuestsResponse, JobsResponse, StatusResponse } from '../../../shared/types.ts';
+import type { GuestsResponse, JobsResponse, StatusResponse, ThemeInfo, ThemesResponse } from '../../../shared/types.ts';
 import { getJson } from './api.ts';
 import { setTimeZone } from './format.ts';
 
@@ -27,29 +27,84 @@ export function navigate(view: View, params?: Record<string, string>): void {
   location.hash = `#/${view === 'overview' ? '' : view}${q ? '?' + q : ''}`;
 }
 
-// ---- theme: system (default), light or dark; a preference, never enforced ----
-export type ThemeChoice = 'system' | 'light' | 'dark';
-function readTheme(): ThemeChoice {
+// ---- colour scheme: system (default), light or dark; a preference, never enforced ----
+// scheme.js already set data-scheme before the first paint; this keeps it in sync.
+export type SchemeChoice = 'system' | 'light' | 'dark';
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+function readScheme(): SchemeChoice {
   try {
-    const v = localStorage.getItem('theme');
+    const v = localStorage.getItem('scheme') ?? localStorage.getItem('theme');
     return v === 'light' || v === 'dark' ? v : 'system';
   } catch {
     return 'system';
   }
 }
-export const theme = $state({ choice: readTheme() });
-export function applyTheme(choice: ThemeChoice): void {
-  theme.choice = choice;
-  if (choice === 'system') document.documentElement.removeAttribute('data-theme');
-  else document.documentElement.setAttribute('data-theme', choice);
+export const scheme = $state({ choice: readScheme(), resolved: 'light' as 'light' | 'dark' });
+function resolveScheme(): void {
+  scheme.resolved = scheme.choice === 'system' ? (darkQuery.matches ? 'dark' : 'light') : scheme.choice;
+  document.documentElement.setAttribute('data-scheme', scheme.resolved);
+  updateThemeColor();
+}
+export function applyScheme(choice: SchemeChoice): void {
+  scheme.choice = choice;
   try {
-    if (choice === 'system') localStorage.removeItem('theme');
-    else localStorage.setItem('theme', choice);
+    localStorage.removeItem('theme'); // key of older versions
+    if (choice === 'system') localStorage.removeItem('scheme');
+    else localStorage.setItem('scheme', choice);
   } catch {
     /* storage unavailable */
   }
+  resolveScheme();
 }
-applyTheme(theme.choice);
+darkQuery.addEventListener('change', resolveScheme);
+
+// ---- design (theme): server default (THEME) or the user's choice per browser ----
+export const design = $state({
+  themes: [] as ThemeInfo[],
+  defaultId: '',
+  /** Chosen theme id, '' = server default. */
+  choice: readDesign(),
+});
+function readDesign(): string {
+  try {
+    return localStorage.getItem('design') ?? '';
+  } catch {
+    return '';
+  }
+}
+/** Theme in use: the choice if it (still) exists, otherwise the server default. */
+export function activeDesign(): string {
+  return design.themes.some((t) => t.id === design.choice) ? design.choice : design.defaultId;
+}
+function updateThemeColor(): void {
+  const t = design.themes.find((x) => x.id === activeDesign());
+  const meta = document.querySelector('meta[name="theme-color"]');
+  meta?.setAttribute('content', t?.themeColor?.[scheme.resolved] ?? '');
+}
+export function applyDesign(id: string): void {
+  design.choice = id === design.defaultId ? '' : id;
+  try {
+    if (design.choice) localStorage.setItem('design', design.choice);
+    else localStorage.removeItem('design');
+  } catch {
+    /* storage unavailable */
+  }
+  const link = document.getElementById('theme-css');
+  link?.setAttribute('href', design.choice ? `/theme/${design.choice}/theme.css` : '/theme.css');
+  updateThemeColor();
+}
+export async function loadThemes(): Promise<void> {
+  try {
+    const r = await getJson<ThemesResponse>('/api/themes');
+    design.themes = r.themes;
+    design.defaultId = r.default;
+    // A stored choice that no longer exists falls back to the default.
+    applyDesign(activeDesign());
+  } catch {
+    /* keep the default theme */
+  }
+}
+resolveScheme();
 
 // ---- polled data ----
 interface Polled<T> {

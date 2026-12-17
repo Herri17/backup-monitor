@@ -123,7 +123,7 @@
     flex-direction: column;
   }
   dialog::backdrop {
-    background: rgb(27 23 26 / 55%);
+    background: var(--backdrop, rgb(0 0 0 / 50%));
   }
   header,
   footer {

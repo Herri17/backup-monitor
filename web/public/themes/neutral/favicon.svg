@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="PBS Monitor">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1F5FBF"/>
+  <path d="M 16.88 35.24 L 20.39 17.15 Q 21.06 13.91 24.17 13.91 L 39.83 13.91 Q 42.94 13.91 43.61 17.15 L 47.12 35.24" fill="none" stroke="#FFFFFF" stroke-width="3.80" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="15.26" y="35.24" width="33.48" height="12.15" rx="4.59" fill="none" stroke="#FFFFFF" stroke-width="3.80"/>
+  <circle cx="40.64" cy="41.31" r="2.29" fill="#FFFFFF"/>
+  <path d="M 35.73 20.67 A 5.80 5.80 0 1 0 37.03 28.02" fill="none" stroke="#FFFFFF" stroke-width="3.80" stroke-linecap="round"/>
+  <path d="M 38.83 23.27 L 33.56 23.25 L 37.90 18.08 Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.52" stroke-linejoin="round"/>
+</svg>

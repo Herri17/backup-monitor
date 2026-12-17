@@ -1,7 +1,10 @@
-# PBS Monitor marks: BogerPass stamp ring (geometry taken unchanged from the
-# brand assets in web/public) + drive-with-refresh glyph instead of the keyhole.
-# Usage: python3 scripts/make-icons.py web/public
-#   Rewrites icon-light.svg, icon-dark.svg and favicon.svg in place.
+# PBS Monitor marks for the built-in themes, all with the same
+# drive-with-refresh glyph:
+#   bogerpass: BogerPass stamp ring (geometry taken unchanged from the brand
+#              assets) around the glyph
+#   neutral:   rounded tile in the accent colour with the glyph on top
+# Usage: python3 scripts/make-icons.py web/public/themes
+#   Rewrites logo-light.svg, logo-dark.svg and favicon.svg of both themes.
 # Raster files (favicon-32.png, favicon.ico with 16/32/48 px, apple-touch-icon.png
 #   180 px on #FBF8F7) were rendered from these SVGs with headless Chrome and
 #   packed into the ICO as PNG entries; see README "Icons".
@@ -51,8 +54,21 @@ def svg(ring, ring_color, ring_w, g, label="PBS Monitor"):
     parts.append('</svg>')
     return '\n'.join(parts) + '\n'
 
-open(os.path.join(pub, 'icon-light.svg'), 'w').write(svg(RING_ICON, '#A05A6C', '5.000', glyph(1.0, 2.6, '#3A3238')))
-open(os.path.join(pub, 'icon-dark.svg'), 'w').write(svg(RING_ICON, '#D9A6B0', '5.000', glyph(1.0, 2.6, '#F2ECEE')))
+bp = os.path.join(pub, 'bogerpass')
+open(os.path.join(bp, 'logo-light.svg'), 'w').write(svg(RING_ICON, '#A05A6C', '5.000', glyph(1.0, 2.6, '#3A3238')))
+open(os.path.join(bp, 'logo-dark.svg'), 'w').write(svg(RING_ICON, '#D9A6B0', '5.000', glyph(1.0, 2.6, '#F2ECEE')))
 # favicon: single colour, larger glyph and heavier strokes for 16 px
-open(os.path.join(pub, 'favicon.svg'), 'w').write(svg(RING_FAV, '#A05A6C', '6.500', glyph(1.1, 3.6, '#A05A6C', led=True)))
+open(os.path.join(bp, 'favicon.svg'), 'w').write(svg(RING_FAV, '#A05A6C', '6.500', glyph(1.1, 3.6, '#A05A6C', led=True)))
+
+def tile(fill, g, label="PBS Monitor"):
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="{label}">',
+             f'  <rect x="4" y="4" width="56" height="56" rx="14" fill="{fill}"/>']
+    parts += ['  ' + p for p in g]
+    parts.append('</svg>')
+    return '\n'.join(parts) + '\n'
+
+nt = os.path.join(pub, 'neutral')
+open(os.path.join(nt, 'logo-light.svg'), 'w').write(tile('#1F5FBF', glyph(1.25, 3.0, '#FFFFFF')))
+open(os.path.join(nt, 'logo-dark.svg'), 'w').write(tile('#7FB0F5', glyph(1.25, 3.0, '#0F1216')))
+open(os.path.join(nt, 'favicon.svg'), 'w').write(tile('#1F5FBF', glyph(1.35, 3.8, '#FFFFFF')))
 print('ok')

@@ -1,0 +1,5 @@
+{
+  "label": "Ozean",
+  "extends": "neutral",
+  "themeColor": { "light": "#f3f8f9", "dark": "#0c1517" }
+}

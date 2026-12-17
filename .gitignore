@@ -8,3 +8,5 @@ data/
 mock/raw/
 *.log
 .DS_Store
+# local tooling
+.claude/

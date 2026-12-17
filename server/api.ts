@@ -10,6 +10,7 @@ import { JOB_KINDS, type JobKind, type RunState } from '../shared/types.ts';
 import type { Config } from './config.ts';
 import { log } from './log.ts';
 import { LookupError, type Service } from './service.ts';
+import type { Themes } from './themes.ts';
 
 const STATES: RunState[] = ['running', 'ok', 'warning', 'error', 'unknown'];
 
@@ -32,7 +33,7 @@ function int(value: string | undefined, fallback: number, min: number, max: numb
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
-export function createApp(config: Config, service: Service, staticDir: string): Hono {
+export function createApp(config: Config, service: Service, staticDir: string, themes: Themes): Hono {
   const app = new Hono();
 
   if (config.trustedProxies.length === 0 && !config.mock) {
@@ -80,6 +81,8 @@ export function createApp(config: Config, service: Service, staticDir: string): 
   };
 
   app.get('/api/health', (c) => c.json({ ok: true }));
+
+  app.get('/api/themes', (c) => c.json(themes.list()));
 
   app.get('/api/status', (c) => handle(c, () => service.status(user(c))));
 
@@ -177,6 +180,23 @@ export function createApp(config: Config, service: Service, staticDir: string): 
   );
 
   app.all('/api/*', (c) => c.json({ error: 'Nicht gefunden' }, 404));
+
+  // ---- Themes ----
+  const sendTheme = (c: Context, id: string, file: string) => {
+    const f = themes.file(id, file);
+    if (!f) return c.text('Nicht gefunden', 404);
+    c.header('Content-Type', f.type);
+    c.header('Cache-Control', 'no-cache');
+    return c.body(new Uint8Array(f.body));
+  };
+  app.use('/theme/*', etag());
+  app.get('/theme/:id/:file', (c) => sendTheme(c, c.req.param('id'), c.req.param('file')));
+  // Default theme under fixed names: index.html links these before any script runs.
+  app.use('/theme.css', etag());
+  app.get('/theme.css', (c) => sendTheme(c, themes.resolvedDefault(), 'theme.css'));
+  for (const file of ['favicon.svg', 'favicon-32.png', 'favicon.ico', 'apple-touch-icon.png']) {
+    app.get(`/${file}`, (c) => sendTheme(c, themes.resolvedDefault(), file));
+  }
 
   // ---- Frontend ----
   app.use(

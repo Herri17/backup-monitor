@@ -5,13 +5,26 @@
   import SourceBanner from './components/SourceBanner.svelte';
   import { SOURCE_LABEL } from './lib/labels.ts';
   import { time } from './lib/format.ts';
-  import { applyTheme, refresh, route, status, theme, type ThemeChoice, type View } from './lib/state.svelte.ts';
+  import {
+    activeDesign,
+    applyDesign,
+    applyScheme,
+    design,
+    loadThemes,
+    refresh,
+    route,
+    scheme,
+    status,
+    type SchemeChoice,
+    type View,
+  } from './lib/state.svelte.ts';
   import Guests from './views/Guests.svelte';
   import History from './views/History.svelte';
   import Orphans from './views/Orphans.svelte';
   import Overview from './views/Overview.svelte';
 
   void refresh();
+  void loadThemes();
 
   const NAV: { view: View; label: string; href: string }[] = [
     { view: 'overview', label: 'Übersicht', href: '#/' },
@@ -19,13 +32,13 @@
     { view: 'guests', label: 'Gäste', href: '#/guests' },
     { view: 'orphans', label: 'Verwaist', href: '#/orphans' },
   ];
-  const THEMES: { id: ThemeChoice; label: string; icon: 'monitor' | 'sun' | 'moon' }[] = [
+  const SCHEMES: { id: SchemeChoice; label: string; icon: 'monitor' | 'sun' | 'moon' }[] = [
     { id: 'system', label: 'Wie das System', icon: 'monitor' },
     { id: 'light', label: 'Hell', icon: 'sun' },
     { id: 'dark', label: 'Dunkel', icon: 'moon' },
   ];
-  const nextTheme = $derived(THEMES[(THEMES.findIndex((t) => t.id === theme.choice) + 1) % THEMES.length]!);
-  const current = $derived(THEMES.find((t) => t.id === theme.choice)!);
+  const nextScheme = $derived(SCHEMES[(SCHEMES.findIndex((t) => t.id === scheme.choice) + 1) % SCHEMES.length]!);
+  const current = $derived(SCHEMES.find((t) => t.id === scheme.choice)!);
 
   const TITLES: Record<View, string> = { overview: 'Übersicht', history: 'Historie', guests: 'Gäste', orphans: 'Verwaist' };
   $effect(() => {
@@ -47,11 +60,21 @@
     </nav>
     <div class="tools">
       {#if status.data?.mock}<span class="chip mock" title="Entwicklungsmodus ohne Live-Zugriff">Mock-Daten</span>{/if}
+      {#if design.themes.length > 1}
+        <label class="design">
+          <span class="sr-only">Design</span>
+          <select title="Design" value={activeDesign()} onchange={(e) => applyDesign(e.currentTarget.value)}>
+            {#each design.themes as t (t.id)}
+              <option value={t.id}>{t.label}{t.id === design.defaultId ? ' (Standard)' : ''}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
       <button
         class="btn ghost"
-        onclick={() => applyTheme(nextTheme.id)}
-        title="Darstellung: {current.label}. Wechseln zu: {nextTheme.label}"
-        aria-label="Darstellung: {current.label}. Wechseln zu: {nextTheme.label}"
+        onclick={() => applyScheme(nextScheme.id)}
+        title="Darstellung: {current.label}. Wechseln zu: {nextScheme.label}"
+        aria-label="Darstellung: {current.label}. Wechseln zu: {nextScheme.label}"
       >
         <Icon name={current.icon} />
       </button>
@@ -153,6 +176,11 @@
   }
   .mock {
     border-style: dashed;
+  }
+  .design select {
+    min-height: 32px;
+    padding: 3px 8px;
+    font-size: 0.875rem;
   }
   main {
     min-height: 60vh;
