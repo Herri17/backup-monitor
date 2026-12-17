@@ -12,15 +12,10 @@ import { log } from './log.ts';
 import { LookupError, type Service } from './service.ts';
 import type { Themes } from './themes.ts';
 import type { Auth } from './auth/auth.ts';
+import { isLoopback, normalizeIp } from './net.ts';
 
 const STATES: RunState[] = ['running', 'ok', 'warning', 'error', 'unknown'];
 
-function normalizeIp(ip: string | undefined): string {
-  if (!ip) return '';
-  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
-}
-
-const isLoopback = (ip: string) => ip === '127.0.0.1' || ip === '::1';
 
 function csv<T extends string>(value: string | undefined, allowed: readonly T[]): T[] | undefined {
   if (!value) return undefined;
@@ -34,14 +29,11 @@ function int(value: string | undefined, fallback: number, min: number, max: numb
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
-export function createApp(config: Config, service: Service, staticDir: string, themes: Themes, auth: Auth): Hono {
-  const app = new Hono();
+/** Extra routes registered before the /api/* catch-all (settings page). */
+export type ApiExtension = (app: Hono, clientIp: (c: Context) => string) => void;
 
-  if (config.trustedProxies.length === 0 && !config.mock && !auth.enabled) {
-    log.warn(
-      'Keine Anmeldung: weder AUTH_LOCAL_* noch OIDC_* gesetzt und TRUSTED_PROXIES ist leer. Jeder im Netz sieht die Übersicht.',
-    );
-  }
+export function createApp(config: Config, service: Service, staticDir: string, themes: Themes, auth: Auth, extend?: ApiExtension): Hono {
+  const app = new Hono();
 
   const clientIp = (c: Context): string => {
     let ip = '';
@@ -88,12 +80,8 @@ export function createApp(config: Config, service: Service, staticDir: string, t
     c.header('Cache-Control', 'no-cache');
   });
 
-  // Shown in the footer. The proxy header only counts when a trusted proxy sent it.
-  const user = (c: Context): string | undefined => {
-    if (auth.enabled) return auth.session(c)?.user;
-    if (config.trustedProxies.length === 0) return undefined;
-    return c.req.header('x-authentik-username') ?? c.req.header('remote-user') ?? undefined;
-  };
+  // Shown in the footer. The proxy header only counts in proxy mode (trusted proxy in front).
+  const user = (c: Context): string | undefined => auth.principal(c)?.user;
 
   const handle = async <T>(c: Context, fn: () => T | Promise<T>) => {
     try {
@@ -110,6 +98,7 @@ export function createApp(config: Config, service: Service, staticDir: string, t
   app.get('/api/themes', (c) => c.json(themes.list()));
 
   auth.register(app, clientIp);
+  extend?.(app, clientIp);
 
   app.get('/api/status', (c) => handle(c, () => service.status(user(c))));
 

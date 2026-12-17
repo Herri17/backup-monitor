@@ -1,0 +1,282 @@
+<script lang="ts">
+  import type { InstanceInput, SettingsSection, SettingsUpdate, SettingsView } from '../../../shared/types.ts';
+  import Icon, { type IconName } from '../components/Icon.svelte';
+  import Account from '../components/settings/Account.svelte';
+  import FieldForm from '../components/settings/FieldForm.svelte';
+  import Instances from '../components/settings/Instances.svelte';
+  import Themes from '../components/settings/Themes.svelte';
+  import Users from '../components/settings/Users.svelte';
+  import { getJson, sendJson } from '../lib/api.ts';
+  import { auth, loadMe, loadThemes, navigate, refresh, route } from '../lib/state.svelte.ts';
+
+  type Section = 'proxmox' | 'access' | 'users' | 'display' | 'themes' | 'advanced' | 'account';
+  const SECTIONS: { id: Section; label: string; icon: IconName; admin: boolean }[] = [
+    { id: 'proxmox', label: 'Proxmox', icon: 'server', admin: true },
+    { id: 'access', label: 'Zugriff & Anmeldung', icon: 'shield', admin: true },
+    { id: 'users', label: 'Benutzer', icon: 'user', admin: true },
+    { id: 'display', label: 'Anzeige & Bewertung', icon: 'monitor', admin: true },
+    { id: 'themes', label: 'Designs', icon: 'palette', admin: true },
+    { id: 'advanced', label: 'Erweitert', icon: 'sliders', admin: true },
+    { id: 'account', label: 'Mein Konto', icon: 'key', admin: false },
+  ];
+
+  const isAdmin = $derived(auth.me?.admin === true);
+  const visible = $derived(SECTIONS.filter((s) => isAdmin || !s.admin));
+  const section = $derived.by((): Section => {
+    const s = route.params.get('s') as Section | null;
+    return visible.some((v) => v.id === s) ? s! : visible[0]!.id;
+  });
+
+  let view = $state<SettingsView | undefined>();
+  let error = $state<string | undefined>();
+
+  async function load(): Promise<void> {
+    try {
+      view = await getJson<SettingsView>('/api/settings');
+      error = undefined;
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  $effect(() => {
+    if (isAdmin) void load();
+  });
+
+  /** Saves and adopts the new state; throws for the calling form. */
+  async function save(update: SettingsUpdate): Promise<void> {
+    view = await sendJson<SettingsView>('PUT', '/api/settings', update);
+    // footer text, time zone, default design, login mode may have changed
+    void loadThemes();
+    void loadMe();
+    void refresh();
+  }
+
+  const fieldsOf = (...s: SettingsSection[]) => (view?.fields ?? []).filter((f) => s.includes(f.section));
+  const readOnly = $derived(!view?.writable);
+  const callback = $derived.by(() => {
+    const pub = view?.fields.find((f) => f.key === 'PUBLIC_URL')?.value;
+    return `${(pub || location.origin).replace(/\/+$/, '')}/auth/oidc/callback`;
+  });
+  const MODE_TEXT: Record<string, string> = {
+    login: 'Eigene Anmeldung (lokale Benutzer und/oder OIDC).',
+    proxy: 'Keine eigene Anmeldung: Zugriff nur über den Reverse Proxy (erlaubte Quell-IPs), jeder dort ist Admin.',
+    setup: 'Ersteinrichtung ausstehend.',
+    open: 'Demo-Modus ohne Anmeldung.',
+  };
+
+  async function setLocalLogin(enabled: boolean): Promise<void> {
+    if (!enabled && auth.me?.method === 'local' && !confirm('Du bist lokal angemeldet und wirst danach abgemeldet. Weiter?')) return;
+    try {
+      await save({ localLoginEnabled: enabled });
+      if (!enabled && auth.me?.method === 'local') location.reload();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e));
+    }
+  }
+</script>
+
+<div class="settings">
+  <nav class="side" aria-label="Einstellungen">
+    <h1>Einstellungen</h1>
+    {#each visible as s (s.id)}
+      <a href="#/settings?s={s.id}" aria-current={section === s.id ? 'page' : undefined} onclick={(e) => (e.preventDefault(), navigate('settings', { s: s.id }))}>
+        <Icon name={s.icon} />
+        {s.label}
+      </a>
+    {/each}
+  </nav>
+
+  <div class="content">
+    {#if isAdmin && view}
+      {#if view.configError}
+        <p class="banner err" role="alert">
+          <Icon name="error" /> Die gespeicherten Einstellungen waren beim Start ungültig, der Monitor läuft nur mit den Umgebungsvariablen:
+          {view.configError}. Bitte korrigieren und speichern.
+        </p>
+      {/if}
+      {#if !view.writable}
+        <p class="banner warn">
+          <Icon name="warning" /> <span class="mono">{view.dataDir}</span> ist nicht beschreibbar: Einstellungen lassen sich nicht speichern. Volume für
+          DATA_DIR einhängen (siehe README) oder weiter per Umgebungsvariablen konfigurieren.
+        </p>
+      {/if}
+    {/if}
+    {#if error}<p class="banner err" role="alert"><Icon name="error" /> {error}</p>{/if}
+
+    {#if section === 'account'}
+      <section class="card">
+        <h2>Mein Konto</h2>
+        <Account />
+      </section>
+    {:else if !view}
+      {#if !error}<p class="muted">Wird geladen …</p>{/if}
+    {:else if section === 'proxmox'}
+      <section class="card">
+        <h2>Proxmox VE</h2>
+        <p class="lead small muted">Cluster oder einzelne Hosts. Jobs, Gäste und Läufe kommen von hier.</p>
+        <Instances type="pve" list={view.instances.pve} locked={view.instances.pveLocked} disabled={readOnly} onsave={(l: InstanceInput[]) => save({ instances: { pve: l } })} />
+      </section>
+      <section class="card">
+        <h2>Proxmox Backup Server</h2>
+        <p class="lead small muted">Datastores, Snapshots, GC, Prune, Verify und Sync.</p>
+        <Instances type="pbs" list={view.instances.pbs} locked={view.instances.pbsLocked} disabled={readOnly} onsave={(l: InstanceInput[]) => save({ instances: { pbs: l } })} />
+      </section>
+    {:else if section === 'access'}
+      <section class="card">
+        <h2>Zugriff</h2>
+        <p class="lead small muted">Aktuell: {MODE_TEXT[view.mode]} Deine Verbindung kommt von <span class="mono">{view.clientIp}</span>.</p>
+        <FieldForm fields={fieldsOf('access')} disabled={readOnly} onsave={(values) => save({ values })} />
+      </section>
+      <section class="card">
+        <h2>OIDC (Single Sign-on)</h2>
+        <p class="lead small muted">
+          Redirect-URI beim Anbieter: <span class="mono">{callback}</span>. Issuer, Client-ID und Client-Secret nur zusammen.
+        </p>
+        <FieldForm fields={fieldsOf('oidc')} disabled={readOnly} onsave={(values) => save({ values })} />
+      </section>
+      <section class="card">
+        <h2>Lokale Anmeldung</h2>
+        <label class="row">
+          <input
+            type="checkbox"
+            checked={view.localLoginEnabled}
+            disabled={readOnly || !view.oidcConfigured || view.users.length === 0}
+            onchange={(e) => setLocalLogin(e.currentTarget.checked)}
+          />
+          <span>Anmeldung mit Benutzername und Passwort erlauben</span>
+        </label>
+        <p class="small muted">
+          {#if !view.oidcConfigured}
+            Lässt sich erst mit eingerichtetem OIDC abschalten, damit sich niemand aussperrt.
+          {:else}
+            Abgeschaltet gilt nur noch OIDC. Wieder einschalten: hier oder im Container mit
+            <span class="mono">node server/cli.ts local-login enable</span>.
+          {/if}
+        </p>
+      </section>
+    {:else if section === 'users'}
+      <section class="card">
+        <h2>Lokale Benutzer</h2>
+        <p class="lead small muted">Admins sehen auch die Einstellungen, Leser nur die Übersicht. OIDC-Benutzer verwaltet der Anbieter.</p>
+        <Users users={view.users} disabled={readOnly} onchange={(u) => (view!.users = u)} />
+      </section>
+    {:else if section === 'display'}
+      <section class="card">
+        <h2>Anzeige</h2>
+        <FieldForm fields={fieldsOf('display')} disabled={readOnly} onsave={(values) => save({ values })} />
+      </section>
+      <section class="card">
+        <h2>Bewertung</h2>
+        <FieldForm fields={fieldsOf('evaluation')} disabled={readOnly} onsave={(values) => save({ values })} />
+      </section>
+    {:else if section === 'themes'}
+      <section class="card">
+        <h2>Designs</h2>
+        <Themes
+          themes={view.themes}
+          defaultId={view.fields.find((f) => f.key === 'THEME')?.value || 'neutral'}
+          disabled={readOnly}
+          onchange={(t) => ((view!.themes = t), void loadThemes())}
+        />
+      </section>
+    {:else if section === 'advanced'}
+      <section class="card">
+        <h2>Abfrage und Technik</h2>
+        <p class="lead small muted">Nur bei Bedarf ändern, zum Beispiel bei langsamen Datastores.</p>
+        <FieldForm fields={fieldsOf('advanced')} disabled={readOnly} onsave={(values) => save({ values })} />
+      </section>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .settings {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    position: sticky;
+    top: 12px;
+  }
+  .side h1 {
+    font-size: 1.1rem;
+    margin: 0 0 10px;
+  }
+  .side a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+  .side a:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+  .side a[aria-current='page'] {
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-weight: 500;
+  }
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  section {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .lead {
+    margin: -6px 0 0;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .banner {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .banner.err {
+    border-color: var(--err);
+  }
+  .banner.warn {
+    border-color: var(--warn);
+  }
+  p {
+    margin: 0;
+  }
+  @media (max-width: 760px) {
+    .settings {
+      grid-template-columns: 1fr;
+    }
+    .side {
+      position: static;
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    .side h1 {
+      flex-basis: 100%;
+    }
+  }
+</style>

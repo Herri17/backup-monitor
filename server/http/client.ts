@@ -168,7 +168,9 @@ function describeHttpError(status: number, path: string, body: string): string {
     const parsed = JSON.parse(body) as { message?: string; errors?: Record<string, string> };
     detail = parsed.message ?? (parsed.errors ? Object.values(parsed.errors).join(', ') : '');
   } catch {
-    detail = body.slice(0, 200);
+    // not JSON (e.g. an HTML page: wrong port or not a Proxmox host): text only, short
+    const text = body.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>?/g, ' ').replace(/\s+/g, ' ').trim();
+    detail = /<html|<!doctype/i.test(body) ? `HTML-Seite statt Proxmox-API${text ? ` (${text.slice(0, 80)})` : ''}` : text.slice(0, 200);
   }
   return `HTTP ${status} bei ${path}${detail ? `: ${detail.trim()}` : ''}`;
 }

@@ -12,7 +12,8 @@ System und lässt sich oben rechts umschalten.
 
 ## Auswahl
 
-- **Standard für alle:** Variable `THEME` (z. B. `THEME=bogerpass`). Fehlt das
+- **Standard für alle:** Einstellungen → Anzeige & Bewertung → „Standard-Design“
+  oder Variable `THEME` (z. B. `THEME=bogerpass`, hat Vorrang). Fehlt das
   Design, nutzt der Monitor `neutral` und schreibt eine Warnung ins Log.
 - **Pro Browser:** Gibt es mehr als ein Design, zeigt die Kopfzeile eine Auswahl
   „Design“. Die Wahl gilt nur für diesen Browser (localStorage) und
@@ -20,8 +21,13 @@ System und lässt sich oben rechts umschalten.
 
 ## Eigenes Design erstellen
 
-Ein Design ist ein Ordner mit mindestens einer Datei `theme.css`. Alle Ordner
-liegen im Themes-Verzeichnis (`THEMES_DIR`, im Container `/themes`).
+Ein Design ist ein Ordner mit mindestens einer Datei `theme.css`. Zwei Wege,
+ihn einzubinden (Schritt 4):
+
+- **Hochladen** in den Einstellungen als ZIP (landet in `/data/themes`, dort
+  auch wieder löschbar), oder
+- **Einhängen** als Ordner im Themes-Verzeichnis (`THEMES_DIR`, im Container
+  `/themes`), z. B. wenn die Designs in Git liegen.
 
 ### 1. Ordner anlegen
 
@@ -108,7 +114,14 @@ Im Zweifel die eingebauten Designs als Vorlage nehmen:
 
 ### 4. Einbinden
 
-Docker Compose: Ordner nur lesend einhängen.
+**Hochladen:** Ordner als ZIP packen (z. B. `zip -r ozean.zip ozean`), dann
+Einstellungen → Designs → „Eigenes Design hochladen“. Der Name wird zur ID.
+Erlaubt sind nur die Dateien aus der Liste oben, direkt im ZIP oder in genau
+einem Ordner darin; andere Dateien lehnt der Monitor mit Begründung ab
+(macOS-Reste wie `__MACOSX/` und `.DS_Store` werden ignoriert). Ein erneuter
+Upload mit gleichem Namen ersetzt das Design. Höchstens 2 MB je ZIP.
+
+**Einhängen** per Docker Compose, Ordner nur lesend:
 
 ```yaml
 services:
@@ -120,7 +133,8 @@ services:
 ```
 
 Neue oder geänderte Designs erscheinen nach spätestens 10 Sekunden, ohne
-Neustart. Den Browser danach neu laden.
+Neustart. Den Browser danach neu laden. Gibt es denselben Namen in `/themes` und
+als Upload, gilt der Ordner in `/themes`.
 
 Lokal ohne Container: `THEMES_DIR=./themes npm run dev`.
 

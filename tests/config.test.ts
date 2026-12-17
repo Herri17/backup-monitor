@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig, normalizeFingerprint } from '../server/config.ts';
+import { ConfigError, loadConfig, mergeEnv, normalizeFingerprint } from '../server/config.ts';
 
 const FP = 'AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA';
 const FP2 = 'BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB';
@@ -67,9 +67,19 @@ describe('config', () => {
     expect(() => loadConfig({ ...env, ...patch })).toThrow(message);
   });
 
-  it('needs at least one instance outside mock mode', () => {
-    expect(() => loadConfig({})).toThrow('Weder PVE_INSTANCES noch PBS_INSTANCES');
+  it('starts without instances (set up in the UI)', () => {
+    const c = loadConfig({});
+    expect(c.pve).toEqual([]);
+    expect(c.pbs).toEqual([]);
     expect(loadConfig({ MOCK: '1' }).mock).toBe(true);
+  });
+
+  it('lets the environment win over UI values, empty variables count as unset', () => {
+    const merged = mergeEnv({ STALE_HOURS: '30', FOOTER_TEXT: '' }, { STALE_HOURS: '48', FOOTER_TEXT: 'aus der UI', HISTORY_DAYS: '10' });
+    const c = loadConfig(merged);
+    expect(c.staleHours).toBe(30);
+    expect(c.footerText).toBe('aus der UI');
+    expect(c.historyDays).toBe(10);
   });
 
   it('normalizes fingerprints', () => {

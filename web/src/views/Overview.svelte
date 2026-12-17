@@ -27,6 +27,7 @@
 
   const headline = $derived.by(() => {
     if (!counts) return '';
+    if (status.data && !status.data.mock && status.data.sources.length === 0) return 'Noch nichts eingerichtet.';
     if (counts.jobs.error > 0) return counts.jobs.error === 1 ? 'Ein Job ist fehlgeschlagen.' : `${counts.jobs.error} Jobs sind fehlgeschlagen.`;
     if ((counts.guests.unknown ?? 0) > 0) return 'Der Backup-Stand ist gerade nicht vollständig bekannt.';
     if (guestProblems > 0) return guestProblems === 1 ? 'Ein Gast hat kein aktuelles Backup.' : `${guestProblems} Gäste haben kein aktuelles Backup.`;

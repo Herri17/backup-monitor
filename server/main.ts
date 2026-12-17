@@ -1,76 +1,64 @@
-import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
-import { createApp } from './api.ts';
-import { createPbsApi } from './clients/pbs.ts';
-import { createPveApi } from './clients/pve.ts';
-import { Collector, type PbsSource, type PveSource } from './collect/collector.ts';
-import { emptyPbs, emptyPve } from './collect/raw.ts';
-import { ConfigError, loadConfig, type Config } from './config.ts';
-import { ApiClient } from './http/client.ts';
-import { log, setLogLevel } from './log.ts';
-import { createMockSources } from './mock/mock.ts';
-import { Service } from './service.ts';
-import { Themes } from './themes.ts';
-import { Auth } from './auth/auth.ts';
+import { ConfigError } from './config.ts';
+import { log } from './log.ts';
+import { Runtime } from './runtime.ts';
 import { SettingsStore, sessionKey } from './settings.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-function realSources(config: Config): { pve: PveSource[]; pbs: PbsSource[] } {
-  const pve = config.pve.map((p) => ({
-    raw: emptyPve(p.id, p.label),
-    api: createPveApi(
-      new ApiClient({ name: p.id, endpoints: p.endpoints, authHeader: p.authHeader, timeoutMs: config.requestTimeoutMs, maxParallel: config.maxParallel }),
-    ),
-  }));
-  const pbs = config.pbs.map((p) => ({
-    raw: emptyPbs(p.id, p.label, new URL(p.endpoint.url).hostname, p.endpoint.fingerprint),
-    api: createPbsApi(
-      new ApiClient({ name: p.id, endpoints: [p.endpoint], authHeader: p.authHeader, timeoutMs: config.requestTimeoutMs, maxParallel: config.maxParallel }),
-      config.snapshotTimeoutMs,
-    ),
-  }));
-  return { pve, pbs };
-}
-
-async function main(): Promise<void> {
-  let config: Config;
+function main(): void {
+  const dataDir = process.env.DATA_DIR?.trim() || '/data';
+  const settingsKey = process.env.SETTINGS_KEY?.trim();
+  if (settingsKey && settingsKey.length < 32) {
+    console.error('Konfiguration ungültig: SETTINGS_KEY braucht mindestens 32 Zeichen');
+    process.exit(1);
+  }
+  const store = new SettingsStore(dataDir, settingsKey ? { keySecret: settingsKey } : {});
+  const sessionSecret = process.env.SESSION_SECRET?.trim();
+  if (sessionSecret && sessionSecret.length < 32) {
+    console.error('Konfiguration ungültig: SESSION_SECRET: mindestens 32 Zeichen');
+    process.exit(1);
+  }
+  const runtime = new Runtime({
+    env: process.env,
+    store,
+    staticDir: process.env.STATIC_DIR ?? join(root, 'dist', 'web'),
+    // Stable across reloads; without a writable DATA_DIR it only lives in memory.
+    sessionKey: sessionKey(dataDir, sessionSecret),
+  });
   try {
-    config = loadConfig();
+    runtime.start();
   } catch (e) {
     console.error(`Konfiguration ungültig: ${e instanceof ConfigError ? e.message : String(e)}`);
     process.exit(1);
   }
-  setLogLevel(config.logLevel);
 
-  const sources = config.mock ? createMockSources() : realSources(config);
-  const collector = new Collector(config, sources.pve, sources.pbs);
-  const service = new Service(config, collector);
-  const staticDir = process.env.STATIC_DIR ?? join(root, 'dist', 'web');
-  const themes = new Themes(join(staticDir, 'themes'), config.themesDir, config.theme);
-  const settings = new SettingsStore(config.dataDir);
-  const ownLogin = Boolean(config.auth.local || config.auth.oidc);
-  // Without own login no key file is written (the container may stay read-only).
-  const key = ownLogin ? sessionKey(config.dataDir, config.auth.sessionSecret) : randomBytes(32);
-  const auth = new Auth(config, settings, key);
-  const app = createApp(config, service, staticDir, themes, auth);
-
-  const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
+  const config = runtime.config;
+  // The handler is looked up per request, so a reload swaps it in place.
+  const server = serve({ fetch: (req, env) => runtime.app.fetch(req, env), port: config.port, hostname: config.host }, (info) => {
+    const { auth } = runtime.built;
     log.info(`PBS Monitor lauscht auf ${config.host}:${info.port}${config.mock ? ' (Mock-Daten)' : ''}`, {
       pve: config.mock ? ['mock'] : config.pve.map((p) => p.id),
       pbs: config.mock ? ['mock'] : config.pbs.map((p) => p.id),
-      login: [config.auth.local ? 'lokal' : '', config.auth.oidc ? 'oidc' : ''].filter(Boolean).join('+') || 'keine (Reverse Proxy)',
+      login:
+        {
+          login: [auth.localAllowed() ? 'lokal' : '', auth.oidc ? 'oidc' : ''].filter(Boolean).join('+'),
+          proxy: 'keine (Reverse Proxy)',
+          setup: 'Ersteinrichtung ausstehend',
+          open: 'keine (Demo)',
+        }[auth.mode()] || 'keine',
+      settings: store.writable() ? store.file : `${dataDir} nicht beschreibbar (Einstellungen nur per Umgebung)`,
     });
+    if (auth.mode() === 'setup') {
+      log.warn(`Ersteinrichtung: Monitor im Browser öffnen und den ersten Admin anlegen (nur aus dem lokalen Netz möglich).`);
+    }
   });
-
-  // Serve immediately; the first collection round fills the cache in the background.
-  void collector.start().catch((e: unknown) => log.error('Collector-Start fehlgeschlagen', { error: String(e) }));
 
   const shutdown = () => {
     log.info('Beende …');
-    collector.stop();
+    runtime.stop();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 3000).unref();
   };
@@ -78,4 +66,4 @@ async function main(): Promise<void> {
   process.on('SIGINT', shutdown);
 }
 
-void main();
+main();

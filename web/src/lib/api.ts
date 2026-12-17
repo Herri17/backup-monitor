@@ -24,18 +24,24 @@ async function errorOf(res: Response): Promise<HttpError> {
   return new HttpError(res.status, msg);
 }
 
-export async function sendJson<T>(method: 'POST' | 'PUT', path: string, body: unknown): Promise<T> {
+export async function sendJson<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  return send<T>(method, path, body === undefined ? undefined : JSON.stringify(body), 'application/json');
+}
+
+/** Raw body, e.g. a ZIP upload. */
+export async function send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body: BodyInit | undefined, type: string): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
+      headers: { accept: 'application/json', ...(body !== undefined ? { 'content-type': type } : {}) },
       credentials: 'same-origin',
-      body: JSON.stringify(body),
+      ...(body !== undefined ? { body } : {}),
     });
   } catch {
     throw new HttpError(0, 'Keine Verbindung zum PBS Monitor.');
   }
+  if (res.status === 401) unauthorized();
   if (!res.ok) throw await errorOf(res);
   return (await res.json()) as T;
 }

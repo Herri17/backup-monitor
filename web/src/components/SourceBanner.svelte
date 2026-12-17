@@ -3,7 +3,7 @@
 
   // today: only the time, otherwise date and time
   const dateTimeShort = (t: number) => (dateTime(t).slice(0, 10) === dateTime(clock.now).slice(0, 10) ? time(t) : dateTime(t));
-  import { clock, status } from '../lib/state.svelte.ts';
+  import { auth, clock, route, status } from '../lib/state.svelte.ts';
   import Icon from './Icon.svelte';
 
   const problems = $derived((status.data?.sources ?? []).filter((s) => s.state === 'down' || s.state === 'stale'));
@@ -24,6 +24,20 @@
   <div class="banner warn" role="status">
     <Icon name="warning" />
     <div>Keine Verbindung zum PBS Monitor. Angezeigt wird der Stand von {time(status.data?.generatedAt)}.</div>
+  </div>
+{/if}
+
+{#if status.data && !status.data.mock && status.data.sources.length === 0 && route.view !== 'settings'}
+  <div class="banner warn" role="status">
+    <Icon name="server" />
+    <div>
+      <strong>Noch kein Proxmox eingerichtet.</strong>
+      {#if auth.me?.admin}
+        <a href="#/settings?s=proxmox">In den Einstellungen</a> PVE und/oder PBS mit einem Lese-Token hinzufügen.
+      {:else}
+        Ein Admin muss PVE und/oder PBS in den Einstellungen hinzufügen.
+      {/if}
+    </div>
   </div>
 {/if}
 

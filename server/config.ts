@@ -1,5 +1,7 @@
-// Configuration from environment variables only. Secrets never leave this module
-// except as ready-made Authorization headers for the API clients.
+// Configuration from environment variables, overlaid on the values saved in the
+// UI (DATA_DIR/settings.json, see settings.ts): a variable that is set in the
+// environment always wins. Secrets never leave this module except as
+// ready-made Authorization headers for the API clients.
 
 import { z } from 'zod';
 import { assertTimeZone } from './schedule/tz.ts';
@@ -249,6 +251,21 @@ function parseAuth(b: z.infer<typeof base>): AuthConfig {
   return auth;
 }
 
+/**
+ * Variables from the environment that count as set. Empty values count as not
+ * set, so an empty line in a .env template does not lock the field in the UI.
+ */
+export function setEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(env)) if (v !== undefined && v !== '') out[k] = v;
+  return out;
+}
+
+/** UI values (overlay) with the environment on top. */
+export function mergeEnv(env: NodeJS.ProcessEnv, overlay: Record<string, string>): NodeJS.ProcessEnv {
+  return { ...overlay, ...setEnv(env) };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = base.safeParse(env);
   if (!parsed.success) {
@@ -277,9 +294,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!ID.test(id)) throw new ConfigError(`Ungültige Instanz-ID "${id}" (a-z, 0-9, - und _)`);
   }
 
+  // No instance is fine: a fresh installation is set up in the UI.
   if (!mock) {
-    if (pveIds.length === 0 && pbsIds.length === 0) throw new ConfigError('Weder PVE_INSTANCES noch PBS_INSTANCES gesetzt');
-
     for (const id of pveIds) {
       const urls = list(required(env, envKey('PVE', id, 'ENDPOINTS'))).map((u) => parseUrl(u, envKey('PVE', id, 'ENDPOINTS')));
       const fps = list(env[envKey('PVE', id, 'FINGERPRINTS')]);

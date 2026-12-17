@@ -16,8 +16,8 @@ export const clock = $state({ now: Math.floor(Date.now() / 1000) });
 setInterval(() => (clock.now = Math.floor(Date.now() / 1000)), 15_000);
 
 // ---- routing (hash based, no server routes needed) ----
-export type View = 'overview' | 'history' | 'guests' | 'orphans';
-const VIEWS: View[] = ['overview', 'history', 'guests', 'orphans'];
+export type View = 'overview' | 'history' | 'guests' | 'orphans' | 'settings';
+const VIEWS: View[] = ['overview', 'history', 'guests', 'orphans', 'settings'];
 
 function parseHash(): { view: View; params: URLSearchParams } {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -137,7 +137,7 @@ export async function loadMe(): Promise<void> {
     auth.me = await getJson<AuthMeResponse>('/api/auth/me');
   } catch {
     // older server or network error: behave as without own login
-    auth.me ??= { required: false, authenticated: true, methods: { local: false } };
+    auth.me ??= { mode: 'open', required: false, authenticated: true, methods: { local: false } };
   }
 }
 
