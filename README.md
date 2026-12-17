@@ -369,3 +369,7 @@ eingebauten Designs.
 | Lokale Anmeldung abgeschaltet, OIDC geht nicht | Anbieter ausgefallen | `docker exec backup-monitor node server/cli.ts local-login enable` |
 
 Fehler je Datenquelle werden einmal geloggt, nicht bei jedem Polling-Durchlauf.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
