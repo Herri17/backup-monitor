@@ -24,6 +24,14 @@
     user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9a8 8 0 0 1 16 0',
     logout: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4m-4 4h11',
     settings: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4',
+    plus: 'M12 5v14M5 12h14',
+    trash: 'M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3',
+    upload: 'M12 16V4m-5 5 5-5 5 5M4 20h16',
+    key: 'M15 3a6 6 0 1 1-5.2 9L3 18.8V21h3v-2h2v-2h2l1.8-1.8A6 6 0 0 1 15 3Zm1.5 4.5h.01',
+    edit: 'M4 20h4L19 9l-4-4L4 16v4Zm10-14 4 4',
+    palette: 'M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.9 1-1.8-.5-.9 0-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Zm-4.5 9h.01M9 7.5h.01M14 7h.01M17 11h.01',
+    sliders: 'M4 6h9m4 0h3M4 12h3m4 0h9M4 18h11m4 0h1M15 4v4M9 10v4M17 16v4',
+    gauge: 'M12 14l4-4M4.9 19a9 9 0 1 1 14.2 0',
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

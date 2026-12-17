@@ -13,7 +13,7 @@ Tokens haben Audit-Rollen, und er startet, stoppt oder ändert nichts.
 - [Schnellstart](#schnellstart)
 - [Funktionen](#funktionen)
 - [API-Tokens](#api-tokens)
-- [Konfiguration](#konfiguration)
+- [Einstellungen](#einstellungen)
 - [Anmeldung](#anmeldung) · ausführlich: [docs/auth.md](docs/auth.md)
 - [Designs](#designs) · ausführlich: [docs/themes.md](docs/themes.md)
 - [Update und Rollback](#update-und-rollback)
@@ -28,26 +28,26 @@ Voraussetzung: Docker mit Compose, Zugriff auf `ghcr.io/herri17/backup-monitor`
 (das Repo ist privat: einmal `docker login ghcr.io` mit einem GitHub-Token mit
 Recht `read:packages`).
 
-1. API-Tokens in PVE und PBS anlegen ([Anleitung](#api-tokens)).
-2. Ordner anlegen und Vorlagen holen:
+1. Ordner anlegen, [`compose.yaml`](compose.yaml) aus diesem Repo hineinlegen,
+   starten:
 
    ```sh
    mkdir backup-monitor && cd backup-monitor
-   # aus diesem Repo: compose.yaml und .env.example
-   cp .env.example .env && chmod 600 .env
-   ```
-
-3. `.env` ausfüllen: Instanzen, Endpunkte, Fingerprints, Tokens und eine
-   Anmeldung (mindestens lokal, siehe [Anmeldung](#anmeldung)).
-4. Starten und prüfen:
-
-   ```sh
+   # compose.yaml aus diesem Repo hierher kopieren
    docker compose up -d --wait
-   docker compose logs --tail=50
    ```
 
-   Danach `http://<host>:8080` aufrufen. Für den Zugriff von außen gehört ein
-   Reverse Proxy mit HTTPS davor.
+2. `http://<host>:8080` aus dem lokalen Netz öffnen und das erste Admin-Konto
+   anlegen ([Ersteinrichtung](docs/auth.md#ersteinrichtung)).
+3. API-Tokens in PVE und PBS anlegen ([Anleitung](#api-tokens)) und unter
+   **Einstellungen → Proxmox** eintragen. „Fingerprint abrufen“ und
+   „Verbindung testen“ helfen dabei. Die Daten erscheinen ohne Neustart.
+4. Für den Zugriff von außen einen Reverse Proxy mit HTTPS davorsetzen und
+   unter **Einstellungen → Zugriff & Anmeldung** die öffentliche Adresse und
+   optional OIDC eintragen.
+
+Wer lieber alles per Datei konfiguriert: [`.env.example`](.env.example) als
+`.env` neben `compose.yaml` legen. Variablen haben Vorrang vor der Oberfläche.
 
 Ohne Live-Zugriff ausprobieren: `MOCK=1` zeigt anonymisierte Beispieldaten.
 
@@ -105,7 +105,7 @@ pveum user token add monitor@pve backup-monitor --privsep 1 --comment "PBS Monit
 pveum acl modify / --tokens 'monitor@pve!backup-monitor' --roles PVEAuditor
 ```
 
-Das Secret wird nur einmal angezeigt (`value`). Direkt in die `.env` und in
+Das Secret wird nur einmal angezeigt (`value`). Direkt in die Einstellungen (bzw. `.env`) und in
 den eigenen Passwortmanager übernehmen.
 
 `PVEAuditor` auf `/` enthält `Sys.Audit`, `VM.Audit`, `Datastore.Audit`,
@@ -156,60 +156,97 @@ openssl x509 -in /etc/pve/local/pve-ssl.pem -noout -fingerprint -sha256
 proxmox-backup-manager cert info | grep -i fingerprint
 ```
 
+In den Einstellungen liest „Fingerprint abrufen“ den Wert direkt vom Server. Ihn
+danach mit der Ausgabe oben bzw. der Proxmox-Oberfläche vergleichen.
+
 Nach einer Zertifikatserneuerung meldet der Monitor „Zertifikat passt nicht zum
 hinterlegten Fingerprint“. Dann den neuen Wert eintragen.
 
-## Konfiguration
+## Einstellungen
 
-Alles über Umgebungsvariablen. Vorlage mit allen Variablen und Kommentaren:
-[`.env.example`](.env.example). Ist die Konfiguration ungültig, startet der
-Container nicht und nennt die Variable. Secrets landen nie im Log oder im Frontend.
+Alles, was der Monitor kennt, lässt sich als Admin in der Oberfläche einstellen
+(Zahnrad oben rechts):
 
-| Variable | Pflicht | Bedeutung |
-|---|---|---|
-| `PVE_INSTANCES` | ja* | IDs der PVE-Instanzen, kommagetrennt (`homelab`) |
-| `PVE_<ID>_ENDPOINTS` | ja | `https://host:8006`, mehrere = Failover |
-| `PVE_<ID>_FINGERPRINTS` | empfohlen | SHA-256 je Endpunkt, gleiche Reihenfolge |
-| `PVE_<ID>_TOKEN_ID` / `_TOKEN_SECRET` | ja | `monitor@pve!backup-monitor` / Secret |
-| `PVE_<ID>_LABEL` | nein | Anzeigename |
-| `PBS_INSTANCES` | ja* | IDs der PBS-Instanzen (`main`) |
-| `PBS_<ID>_ENDPOINT` | ja | `https://host:8007` |
-| `PBS_<ID>_FINGERPRINT` | empfohlen | SHA-256 |
-| `PBS_<ID>_TOKEN_ID` / `_TOKEN_SECRET` | ja | `monitor@pbs!backup-monitor` / Secret |
-| `PBS_<ID>_LABEL` | nein | Anzeigename |
-| `AUTH_*`, `OIDC_*`, `PUBLIC_URL`, `SESSION_*` | eins von beiden | eigene Anmeldung, siehe [docs/auth.md](docs/auth.md) |
-| `TRUSTED_PROXIES` | | erlaubte Quell-IPs, z. B. der Reverse Proxy. Leer = alle |
-| `THEME`, `THEMES_DIR` | nein | Standard-Design und Ordner für eigene, siehe [docs/themes.md](docs/themes.md) |
-| `STALE_HOURS` | nein | Schwellwert „veraltet“ in Stunden (26) |
-| `STALE_OVERRIDES` | nein | je VMID, z. B. `112=48,150=192`, `0` = nie veraltet |
-| `TZ` / `DISPLAY_TZ` / `SCHEDULE_TZ` | nein | Zeitzone; Standard `TZ` des Containers, sonst `UTC` |
-| `FOOTER_TEXT` | nein | Text in der Fußzeile (`Nur lesend.`), leer = keiner |
-| `HISTORY_DAYS` | nein | Tage Historie aus den Archiven (45) |
-| `SNAPSHOT_TIMEOUT` | nein | Timeout für Snapshot-Listen in Sekunden (120), langsame Datastores (NFS) brauchen länger |
-| `POLL_*`, `REQUEST_TIMEOUT`, `MAX_PARALLEL`, `LOG_LEVEL` | nein | siehe `.env.example` |
+| Bereich | Inhalt |
+|---|---|
+| Proxmox | PVE- und PBS-Instanzen: Endpunkte, Fingerprints, Tokens, Verbindungstest |
+| Zugriff & Anmeldung | erlaubte Quell-IPs (Reverse Proxy), öffentliche Adresse, Sitzungsdauer, OIDC, lokale Anmeldung an/aus |
+| Benutzer | lokale Benutzer mit Rolle Admin oder Leser |
+| Anzeige & Bewertung | Standard-Design, Zeitzonen, Fußzeile, „veraltet nach“, Ausnahmen je Gast, Historie |
+| Designs | eigene Designs als ZIP hochladen und löschen |
+| Erweitert | Abfrage-Intervalle, Timeouts, parallele Anfragen, Log-Level |
+| Mein Konto | eigenes Passwort ändern (auch für Leser) |
 
-\* mindestens eine Instanz. `<ID>` wird großgeschrieben, `-` wird zu `_`.
+Gespeichert wird in `/data/settings.json` (Volume nötig, siehe `compose.yaml`).
+Änderungen gelten sofort, ohne Neustart. Ungültige Werte lehnt der Monitor beim
+Speichern mit Begründung ab.
+
+**Secrets** (Token-Secrets, OIDC-Client-Secret) liegen dort mit AES-256-GCM
+verschlüsselt. Der Schlüssel ist `/data/settings.key` (wird erzeugt) oder
+`SETTINGS_KEY` (mindestens 32 Zeichen), dann liegt er nicht neben den Daten.
+Die Oberfläche zeigt Secrets nie an, nur „gesetzt“, und erlaubt Ersetzen oder
+Entfernen.
+
+### Umgebungsvariablen
+
+Jede Einstellung hat eine gleichnamige Umgebungsvariable. **Die Variable hat
+Vorrang:** Das Feld erscheint dann in der Oberfläche gesperrt („Umgebung“).
+Leere Variablen zählen als nicht gesetzt. So lässt sich der Monitor auch ganz
+ohne Oberfläche betreiben, z. B. per GitOps. Vorlage mit allen Variablen:
+[`.env.example`](.env.example).
+
+| Variable | Bedeutung |
+|---|---|
+| `PVE_INSTANCES` | IDs der PVE-Instanzen, kommagetrennt (`homelab`). Gesetzt = Liste nur per Variable |
+| `PVE_<ID>_ENDPOINTS` | `https://host:8006`, mehrere = Failover |
+| `PVE_<ID>_FINGERPRINTS` | SHA-256 je Endpunkt, gleiche Reihenfolge (empfohlen) |
+| `PVE_<ID>_TOKEN_ID` / `_TOKEN_SECRET` | `monitor@pve!backup-monitor` / Secret |
+| `PVE_<ID>_LABEL` | Anzeigename |
+| `PBS_INSTANCES`, `PBS_<ID>_ENDPOINT`, `_FINGERPRINT`, `_TOKEN_ID`, `_TOKEN_SECRET`, `_LABEL` | dasselbe für PBS (`https://host:8007`) |
+| `TRUSTED_PROXIES`, `PUBLIC_URL`, `SESSION_DAYS`, `COOKIE_SECURE`, `OIDC_*` | Zugriff und Anmeldung, siehe [docs/auth.md](docs/auth.md) |
+| `AUTH_LOCAL_USER` / `AUTH_LOCAL_PASSWORD_HASH` | fester Admin per Variable (Alternative zu Benutzern in der Oberfläche) |
+| `THEME` | Standard-Design, siehe [docs/themes.md](docs/themes.md) |
+| `DISPLAY_TZ` / `SCHEDULE_TZ` | Zeitzone der Anzeige / der Proxmox-Hosts; Standard `TZ` des Containers, sonst `UTC` |
+| `FOOTER_TEXT` | Text in der Fußzeile (`Nur lesend.`) |
+| `STALE_HOURS`, `STALE_OVERRIDES`, `HISTORY_DAYS` | Bewertung: veraltet nach (26 h), Ausnahmen `112=48,150=192` (`0` = nie), Historie (45 Tage) |
+| `POLL_*`, `REQUEST_TIMEOUT`, `SNAPSHOT_TIMEOUT`, `MAX_PARALLEL`, `LOG_LEVEL` | Technik, siehe `.env.example` |
+
+Nur als Variable, weil sie vor dem Start feststehen müssen:
+
+| Variable | Bedeutung |
+|---|---|
+| `PORT` | Port im Container (8080) |
+| `DATA_DIR` | beschreibbarer Ordner für Einstellungen und Schlüssel (`/data`) |
+| `THEMES_DIR` | Ordner mit fest eingehängten Designs (`/themes`) |
+| `SETTINGS_KEY` | Schlüssel für die Secrets in `settings.json` (statt `/data/settings.key`) |
+| `SESSION_SECRET` | Schlüssel für Sitzungen (statt `/data/session.key`) |
+| `MOCK` | `1` = Beispieldaten ohne Live-Zugriff |
+
+`<ID>` wird großgeschrieben, `-` wird zu `_`. Sind die gespeicherten
+Einstellungen beim Start ungültig (z. B. nach einer Änderung an den Variablen),
+startet der Monitor nur mit den Variablen und zeigt den Fehler in den
+Einstellungen an.
 
 ## Anmeldung
 
-Der Monitor darf nie ohne Anmeldung erreichbar sein. Möglich sind (kombinierbar):
+Der Monitor ist nie ohne Anmeldung erreichbar. Möglich sind (kombinierbar):
 
-- **Lokale Anmeldung:** ein Benutzer mit Passwort-Hash
-  (`node server/cli.ts hash-password`).
-- **OIDC:** authentik, Keycloak, Authelia, Pocket ID und andere. Gruppen für
-  Zugriff und Admins.
-- **Reverse Proxy mit Login** (Forward Auth) und `TRUSTED_PROXIES`.
+- **Lokale Benutzer** mit Rolle Admin oder Leser, verwaltet in der Oberfläche.
+- **OIDC:** authentik, Keycloak, Authelia, Pocket ID und andere, mit Gruppen
+  für Zugriff und Admins.
+- **Reverse Proxy mit Login** (Forward Auth) und erlaubten Quell-IPs.
 
-Sind lokale Anmeldung und OIDC eingerichtet, lässt sich die lokale Anmeldung in
-den Einstellungen abschalten und per CLI wieder einschalten:
-`docker exec backup-monitor node server/cli.ts local-login enable`.
+Beim ersten Start legt man das erste Admin-Konto im Browser an (nur aus dem
+lokalen Netz). Notzugang per CLI im Container, z. B.
+`docker exec -it backup-monitor node server/cli.ts user password admin`.
 Details: [docs/auth.md](docs/auth.md).
 
 ## Designs
 
 Eingebaut: `neutral` (Standard) und `bogerpass`. Eigene Designs sind Ordner mit
-einer `theme.css` (und optional Logos), eingehängt unter `/themes`. Auswahl als
-Standard per `THEME`, pro Browser in der Kopfzeile. Anleitung mit allen
+einer `theme.css` (und optional Logos): als ZIP in den Einstellungen hochladen
+oder als Ordner unter `/themes` einhängen. Standard in den Einstellungen bzw.
+per `THEME`, pro Browser in der Kopfzeile. Anleitung mit allen
 Variablen und Beispiel: [docs/themes.md](docs/themes.md).
 
 ## Update und Rollback
@@ -226,7 +263,8 @@ Variablen und Beispiel: [docs/themes.md](docs/themes.md).
 
 ```
 Browser ──HTTPS──▶ Reverse Proxy ──HTTP :8080──▶ PBS Monitor (Docker)
-                                               ├─ Anmeldung (lokal / OIDC, optional)
+                                               ├─ Anmeldung (lokal / OIDC / Proxy)
+                                               ├─ Einstellungen (/data/settings.json)
                                                ├─ Hono-API (/api/*)
                                                ├─ Collector (Polling, Cache im Speicher)
                                                └─ Frontend (Svelte, statisch)
@@ -243,9 +281,13 @@ Browser ──HTTPS──▶ Reverse Proxy ──HTTP :8080──▶ PBS Monitor
   `zod` (Konfiguration), `openid-client` (OIDC).
 - Frontend: Svelte 5 + Vite, eigenes CSS mit Theme-Variablen, keine UI-Bibliothek, kein CDN.
 - Keine Datenbank: Historie aus den Task-Archiven von PVE/PBS, alles im Speicher.
-  Nur mit eigener Anmeldung liegen zwei kleine Dateien in `/data`.
+  In `/data` liegen nur Einstellungen, Benutzer, hochgeladene Designs und die
+  Schlüssel (`settings.key`, `session.key`).
+- Einstellungen: Werte aus der Oberfläche, darüber die Umgebungsvariablen
+  (`server/config.ts`). Beim Speichern baut `server/runtime.ts` App und
+  Collector neu auf; Instanzen mit unveränderter Verbindung behalten ihre Daten.
 
-**Polling** (Standardwerte, per ENV änderbar):
+**Polling** (Standardwerte, in den Einstellungen unter „Erweitert“ änderbar):
 
 | Stufe | Intervall | Inhalt |
 |---|---|---|
@@ -296,12 +338,17 @@ eingebauten Designs.
 
 | Anzeige | Ursache | Prüfen |
 |---|---|---|
-| „Token abgelehnt (401)“ | Token-ID oder Secret falsch | `.env`, Token in PVE/PBS vorhanden? |
+| „Token abgelehnt (401)“ | Token-ID oder Secret falsch | Einstellungen → Proxmox → „Verbindung testen“, Token in PVE/PBS vorhanden? |
 | „Keine Berechtigung für … (403)“ | ACL fehlt, oft nur beim Benutzer oder nur beim Token | `pveum user permissions …` / `proxmox-backup-manager user permissions …` |
 | Historie leer, Jobs „noch nie“ | PBS-Token ohne `Audit` auf `/system/tasks` | ACL ergänzen |
 | „Zertifikat passt nicht …“ | Zertifikat erneuert | Fingerprint neu auslesen |
 | „… ist nicht erreichbar“ | Netz, Dienst oder Node aus | `curl -k https://<host>:8006/` vom Docker-Host |
-| „Zugriff nur über den Reverse Proxy.“ | Aufruf nicht über den Proxy | `TRUSTED_PROXIES` |
+| „Zugriff nur über den Reverse Proxy.“ | Aufruf nicht über den Proxy | erlaubte Quell-IPs (`TRUSTED_PROXIES`) |
+| „HTML-Seite statt Proxmox-API“ | falscher Port oder kein Proxmox | PVE `:8006`, PBS `:8007` |
+| Einstellungen lassen sich nicht speichern | `/data` nicht beschreibbar | Volume für `/data` einhängen (siehe `compose.yaml`) |
+| „Ersteinrichtung ist nur aus dem lokalen Netz möglich“ | Aufruf über öffentliche IP/Proxy | aus dem LAN öffnen oder `docker exec -it backup-monitor node server/cli.ts user add admin` |
+| Passwort vergessen | | `docker exec -it backup-monitor node server/cli.ts user password <name>` |
+| Secrets „nicht entschlüsselbar“ im Log | `settings.key` bzw. `SETTINGS_KEY` geändert | Secrets in den Einstellungen neu eintragen |
 | Gast „Unbekannt“ | PBS (noch) nicht erreichbar | Banner oben, `docker compose logs` |
 | „… antwortet nur teilweise. Nicht aktuell: Snapshots …“ | Snapshot-Liste dauert länger als `SNAPSHOT_TIMEOUT` | `SNAPSHOT_TIMEOUT` erhöhen |
 | Nach Neustart abgemeldet | kein Volume für `/data` | Volume einhängen oder `SESSION_SECRET` setzen |

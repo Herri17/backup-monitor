@@ -2,7 +2,6 @@
   import Brand from './components/Brand.svelte';
   import Icon from './components/Icon.svelte';
   import LogDialog from './components/LogDialog.svelte';
-  import SettingsDialog, { settingsDialog } from './components/SettingsDialog.svelte';
   import SourceBanner from './components/SourceBanner.svelte';
   import { SOURCE_LABEL } from './lib/labels.ts';
   import { time } from './lib/format.ts';
@@ -27,12 +26,15 @@
   import History from './views/History.svelte';
   import Orphans from './views/Orphans.svelte';
   import Overview from './views/Overview.svelte';
+  import Settings from './views/Settings.svelte';
+  import Setup from './views/Setup.svelte';
 
   void loadThemes();
   void loadMe();
 
-  const showApp = $derived(auth.me !== undefined && auth.me.authenticated);
-  const showLogin = $derived(auth.me !== undefined && !auth.me.authenticated);
+  const showSetup = $derived(auth.me?.mode === 'setup');
+  const showApp = $derived(auth.me !== undefined && auth.me.authenticated && !showSetup);
+  const showLogin = $derived(auth.me !== undefined && !auth.me.authenticated && !showSetup);
   // Start polling once the API may be used (again).
   let polling = false;
   $effect(() => {
@@ -55,13 +57,15 @@
   const nextScheme = $derived(SCHEMES[(SCHEMES.findIndex((t) => t.id === scheme.choice) + 1) % SCHEMES.length]!);
   const current = $derived(SCHEMES.find((t) => t.id === scheme.choice)!);
 
-  const TITLES: Record<View, string> = { overview: 'Übersicht', history: 'Historie', guests: 'Gäste', orphans: 'Verwaist' };
+  const TITLES: Record<View, string> = { overview: 'Übersicht', history: 'Historie', guests: 'Gäste', orphans: 'Verwaist', settings: 'Einstellungen' };
   $effect(() => {
     document.title = `${TITLES[route.view]} · PBS Monitor`;
   });
 </script>
 
-{#if showLogin}
+{#if showSetup}
+  <Setup />
+{:else if showLogin}
   <Login />
 {:else if showApp}
 <a class="skip" href="#main">Zum Inhalt</a>
@@ -96,12 +100,16 @@
       >
         <Icon name={current.icon} />
       </button>
+      {#if auth.me?.admin}
+        <a class="btn ghost" href="#/settings" aria-current={route.view === 'settings' ? 'page' : undefined} title="Einstellungen" aria-label="Einstellungen">
+          <Icon name="settings" />
+        </a>
+      {:else if auth.me?.user}
+        <a class="btn ghost" href="#/settings?s=account" title="Mein Konto ({auth.me.user})" aria-label="Mein Konto ({auth.me.user})">
+          <Icon name="user" />
+        </a>
+      {/if}
       {#if auth.me?.required && auth.me.user}
-        {#if auth.me.admin}
-          <button class="btn ghost" onclick={() => (settingsDialog.open = true)} title="Einstellungen" aria-label="Einstellungen">
-            <Icon name="settings" />
-          </button>
-        {/if}
         <button class="btn ghost" onclick={() => void logout()} title="Abmelden ({auth.me.user})" aria-label="Abmelden ({auth.me.user})">
           <Icon name="logout" />
         </button>
@@ -118,6 +126,8 @@
     <History />
   {:else if route.view === 'guests'}
     <Guests />
+  {:else if route.view === 'settings'}
+    <Settings />
   {:else}
     <Orphans />
   {/if}
@@ -136,7 +146,6 @@
 </footer>
 
 <LogDialog />
-<SettingsDialog />
 {/if}
 
 <style>
