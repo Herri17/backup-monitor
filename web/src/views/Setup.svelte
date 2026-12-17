@@ -36,22 +36,23 @@
     <Brand />
     <h1>Ersteinrichtung</h1>
     {#if auth.me?.setupAllowed}
-      <p class="small muted">
+      <p class="muted">
         Lege das erste Admin-Konto an. Danach richtest du in den Einstellungen die Proxmox-Zugänge, weitere Benutzer und
         optional OIDC ein.
       </p>
       {#if error}<p class="msg-err" role="alert"><Icon name="error" /> {error}</p>{/if}
       <form onsubmit={submit}>
-        <label>
-          <span>Benutzername</span>
+        <label class="field">
+          <span class="label">Benutzername</span>
           <input type="text" name="username" autocomplete="username" required bind:value={username} />
         </label>
-        <label>
-          <span>Passwort <span class="muted">(mindestens 12 Zeichen)</span></span>
+        <label class="field">
+          <span class="label">Passwort</span>
           <input type="password" name="password" autocomplete="new-password" minlength="12" required bind:value={password} />
+          <span class="hint">Mindestens 12 Zeichen.</span>
         </label>
-        <label>
-          <span>Passwort wiederholen</span>
+        <label class="field">
+          <span class="label">Passwort wiederholen</span>
           <input type="password" name="repeat" autocomplete="new-password" minlength="12" required bind:value={repeat} />
         </label>
         <button class="btn primary wide" type="submit" disabled={busy}><Icon name="user" /> Admin anlegen</button>
@@ -69,9 +70,10 @@
 <style>
   .setup {
     min-height: 100vh;
+    min-height: 100dvh;
     display: grid;
     place-items: center;
-    padding: 24px 16px;
+    padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
   .box {
     width: min(420px, 100%);
@@ -81,23 +83,12 @@
     gap: 16px;
   }
   h1 {
-    font-size: 1.2rem;
+    font-size: var(--fs-title2);
   }
   form {
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 0.875rem;
-  }
-  .wide {
-    justify-content: center;
-    min-height: 40px;
-    width: 100%;
   }
   p {
     margin: 0;

@@ -100,7 +100,7 @@
     margin-bottom: 12px;
   }
   h1 {
-    font-size: 1.25rem;
+    font-size: var(--fs-title3);
   }
   .head p {
     margin: 4px 0 0;

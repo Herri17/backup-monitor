@@ -38,12 +38,12 @@
     {#if auth.me?.methods.local}
       {#if auth.me.methods.oidc}<p class="or small muted"><span>oder</span></p>{/if}
       <form onsubmit={submit}>
-        <label>
-          <span>Benutzername</span>
+        <label class="field">
+          <span class="label">Benutzername</span>
           <input name="username" autocomplete="username" required bind:value={username} />
         </label>
-        <label>
-          <span>Passwort</span>
+        <label class="field">
+          <span class="label">Passwort</span>
           <input name="password" type="password" autocomplete="current-password" required bind:value={password} />
         </label>
         <button class="btn wide" class:primary={!auth.me.methods.oidc} type="submit" disabled={busy}>
@@ -61,9 +61,10 @@
 <style>
   .login {
     min-height: 100vh;
+    min-height: 100dvh;
     display: grid;
     place-items: center;
-    padding: 24px 16px;
+    padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
   .box {
     width: min(380px, 100%);
@@ -73,38 +74,12 @@
     gap: 16px;
   }
   h1 {
-    font-size: 1.2rem;
+    font-size: var(--fs-title2);
   }
   form {
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 0.875rem;
-  }
-  input {
-    font: inherit;
-    color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    padding: 8px 10px;
-    min-height: 40px;
-  }
-  .wide {
-    justify-content: center;
-    min-height: 40px;
-    width: 100%;
-    text-decoration: none;
-  }
-  .primary {
-    background: var(--accent-strong);
-    border-color: var(--accent-strong);
-    color: var(--on-accent);
   }
   .or {
     display: flex;

@@ -65,7 +65,7 @@
 
 {#snippet field(f: SettingsFieldState)}
   <div class="field" class:locked={f.locked}>
-    <label for="f-{f.key}">
+    <label class="label" for="f-{f.key}">
       {f.label}
       {#if f.locked}<span class="chip small" title="Per Umgebungsvariable {f.key} festgelegt, nur dort änderbar"><Icon name="lock" size={12} /> Umgebung</span>{/if}
     </label>
@@ -108,7 +108,7 @@
       />
     {/if}
     {#if f.help || f.kind === 'list'}
-      <p class="help small muted">
+      <p class="hint">
         {f.help ?? ''}{f.kind === 'list' ? ' Mehrere Werte mit Komma trennen.' : ''}
       </p>
     {/if}
@@ -119,7 +119,7 @@
   {#each basic as f (f.key)}{@render field(f)}{/each}
   {#if advanced.length}
     <details>
-      <summary class="small">Erweitert</summary>
+      <summary>Erweitert</summary>
       {#each advanced as f (f.key)}{@render field(f)}{/each}
     </details>
   {/if}
@@ -134,23 +134,14 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-  }
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    gap: 16px;
     max-width: 640px;
   }
-  label {
-    font-weight: 500;
-    font-size: 0.9rem;
+  .label {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-  }
-  .help {
-    margin: 0;
+    gap: 4px 8px;
   }
   .secret {
     display: flex;
@@ -159,22 +150,20 @@
     flex-wrap: wrap;
   }
   .secret span {
-    min-width: 120px;
+    flex: 1 1 8rem;
   }
   details {
     display: flex;
     flex-direction: column;
-    gap: 14px;
   }
   details[open] > summary {
-    margin-bottom: 14px;
+    margin-bottom: 8px;
   }
   summary {
-    cursor: pointer;
     color: var(--text-muted);
   }
   details > :global(.field + .field) {
-    margin-top: 14px;
+    margin-top: 16px;
   }
   .actions {
     display: flex;

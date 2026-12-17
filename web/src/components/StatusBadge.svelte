@@ -19,7 +19,7 @@
     gap: 5px;
     padding: 2px 9px 2px 7px;
     border-radius: 999px;
-    font-size: 0.8rem;
+    font-size: var(--fs-footnote);
     font-weight: 600;
     white-space: nowrap;
     color: var(--c);

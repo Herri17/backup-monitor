@@ -143,7 +143,7 @@
   .headline {
     grid-column: 1 / -1;
     margin: 0 0 2px;
-    font-size: 1.25rem;
+    font-size: var(--fs-title3);
     font-weight: 600;
   }
   .tile {
@@ -171,7 +171,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.85rem;
+    font-size: var(--fs-footnote);
     color: var(--text-muted);
   }
   .tile.active .tile-label :global(.icon) {
@@ -184,12 +184,12 @@
     color: var(--warn);
   }
   .tile-value {
-    font-size: 1.75rem;
+    font-size: var(--fs-title1);
     font-weight: 600;
     line-height: 1.2;
   }
   .of {
-    font-size: 1rem;
+    font-size: var(--fs-body);
     font-weight: 400;
     color: var(--text-muted);
   }
@@ -255,7 +255,7 @@
       grid-template-columns: 1fr;
     }
     .tile-value {
-      font-size: 1.4rem;
+      font-size: var(--fs-title2);
     }
   }
 </style>

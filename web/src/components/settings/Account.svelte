@@ -41,27 +41,28 @@
   </p>
   {#if auth.me?.method === 'local'}
     <form onsubmit={submit}>
-      <h4>Passwort ändern</h4>
-      <label>
-        <span>Aktuelles Passwort</span>
+      <h3>Passwort ändern</h3>
+      <label class="field">
+        <span class="label">Aktuelles Passwort</span>
         <input type="password" autocomplete="current-password" required bind:value={current} />
       </label>
-      <label>
-        <span>Neues Passwort <span class="muted">(mindestens 12 Zeichen)</span></span>
+      <label class="field">
+        <span class="label">Neues Passwort</span>
         <input type="password" autocomplete="new-password" minlength="12" required bind:value={password} />
+        <span class="hint">Mindestens 12 Zeichen.</span>
       </label>
-      <label>
-        <span>Neues Passwort wiederholen</span>
+      <label class="field">
+        <span class="label">Neues Passwort wiederholen</span>
         <input type="password" autocomplete="new-password" minlength="12" required bind:value={repeat} />
       </label>
       <div class="actions">
         <button class="btn primary" type="submit" disabled={busy}>Passwort ändern</button>
-        {#if error}<span class="msg-err small" role="alert">{error}</span>{/if}
-        {#if done}<span class="msg-ok small" role="status"><Icon name="ok" size={14} /> Geändert. Andere Anmeldungen dieses Kontos enden.</span>{/if}
+        {#if error}<span class="msg-err" role="alert">{error}</span>{/if}
+        {#if done}<span class="msg-ok" role="status"><Icon name="ok" /> Geändert. Andere Anmeldungen dieses Kontos enden.</span>{/if}
       </div>
     </form>
   {:else}
-    <p class="small muted">Das Passwort verwaltet der Anmeldedienst.</p>
+    <p class="muted">Das Passwort verwaltet der Anmeldedienst.</p>
   {/if}
 </div>
 
@@ -70,25 +71,14 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    max-width: 420px;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 0.875rem;
-    font-weight: 500;
+    gap: 16px;
+    max-width: 480px;
   }
   .actions {
     display: flex;
-    gap: 10px;
+    gap: 12px;
     align-items: center;
     flex-wrap: wrap;
-  }
-  h4 {
-    margin: 0;
-    font-size: 0.9rem;
   }
   p {
     margin: 0;

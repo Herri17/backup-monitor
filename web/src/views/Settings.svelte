@@ -2,20 +2,23 @@
   import type { InstanceInput, SettingsSection, SettingsUpdate, SettingsView } from '../../../shared/types.ts';
   import Icon, { type IconName } from '../components/Icon.svelte';
   import Account from '../components/settings/Account.svelte';
+  import Appearance from '../components/settings/Appearance.svelte';
   import FieldForm from '../components/settings/FieldForm.svelte';
   import Instances from '../components/settings/Instances.svelte';
   import Themes from '../components/settings/Themes.svelte';
   import Users from '../components/settings/Users.svelte';
   import { getJson, sendJson } from '../lib/api.ts';
+  import { confirmAction, notice } from '../lib/confirm.svelte.ts';
   import { auth, loadMe, loadThemes, navigate, refresh, route } from '../lib/state.svelte.ts';
 
-  type Section = 'proxmox' | 'access' | 'users' | 'display' | 'themes' | 'advanced' | 'account';
+  type Section = 'proxmox' | 'access' | 'users' | 'display' | 'appearance' | 'themes' | 'advanced' | 'account';
   const SECTIONS: { id: Section; label: string; icon: IconName; admin: boolean }[] = [
     { id: 'proxmox', label: 'Proxmox', icon: 'server', admin: true },
     { id: 'access', label: 'Zugriff & Anmeldung', icon: 'shield', admin: true },
     { id: 'users', label: 'Benutzer', icon: 'user', admin: true },
     { id: 'display', label: 'Anzeige & Bewertung', icon: 'monitor', admin: true },
-    { id: 'themes', label: 'Designs', icon: 'palette', admin: true },
+    { id: 'appearance', label: 'Darstellung', icon: 'sun', admin: false },
+    { id: 'themes', label: 'Eigene Designs', icon: 'palette', admin: true },
     { id: 'advanced', label: 'Erweitert', icon: 'sliders', admin: true },
     { id: 'account', label: 'Mein Konto', icon: 'key', admin: false },
   ];
@@ -65,12 +68,17 @@
   };
 
   async function setLocalLogin(enabled: boolean): Promise<void> {
-    if (!enabled && auth.me?.method === 'local' && !confirm('Du bist lokal angemeldet und wirst danach abgemeldet. Weiter?')) return;
+    if (
+      !enabled &&
+      auth.me?.method === 'local' &&
+      !(await confirmAction('Lokale Anmeldung abschalten?', 'Abschalten und abmelden', { message: 'Du bist lokal angemeldet und wirst danach abgemeldet.' }))
+    )
+      return;
     try {
       await save({ localLoginEnabled: enabled });
       if (!enabled && auth.me?.method === 'local') location.reload();
     } catch (e) {
-      alert(e instanceof Error ? e.message : String(e));
+      void notice('Speichern fehlgeschlagen', e instanceof Error ? e.message : String(e));
     }
   }
 </script>
@@ -103,7 +111,12 @@
     {/if}
     {#if error}<p class="banner err" role="alert"><Icon name="error" /> {error}</p>{/if}
 
-    {#if section === 'account'}
+    {#if section === 'appearance'}
+      <section class="card">
+        <h2>Darstellung</h2>
+        <Appearance />
+      </section>
+    {:else if section === 'account'}
       <section class="card">
         <h2>Mein Konto</h2>
         <Account />
@@ -136,7 +149,7 @@
       </section>
       <section class="card">
         <h2>Lokale Anmeldung</h2>
-        <label class="row">
+        <label>
           <input
             type="checkbox"
             checked={view.localLoginEnabled}
@@ -171,7 +184,7 @@
       </section>
     {:else if section === 'themes'}
       <section class="card">
-        <h2>Designs</h2>
+        <h2>Eigene Designs</h2>
         <Themes
           themes={view.themes}
           defaultId={view.fields.find((f) => f.key === 'THEME')?.value || 'neutral'}
@@ -192,7 +205,7 @@
 <style>
   .settings {
     display: grid;
-    grid-template-columns: 220px 1fr;
+    grid-template-columns: minmax(0, 240px) minmax(0, 1fr);
     gap: 24px;
     align-items: start;
   }
@@ -202,16 +215,18 @@
     gap: 2px;
     position: sticky;
     top: 12px;
+    min-width: 0;
   }
   .side h1 {
-    font-size: 1.1rem;
     margin: 0 0 10px;
   }
   .side a {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: 10px;
+    min-height: var(--control-h);
+    padding: 0 12px;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     color: var(--text-muted);
     text-decoration: none;
@@ -223,8 +238,8 @@
   .side a[aria-current='page'] {
     color: var(--text);
     background: var(--surface);
-    border: 1px solid var(--border);
-    font-weight: 500;
+    border-color: var(--border);
+    font-weight: 600;
   }
   .content {
     display: flex;
@@ -233,50 +248,40 @@
     min-width: 0;
   }
   section {
-    padding: 18px 20px;
+    padding: 20px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 1.05rem;
+    gap: 14px;
   }
   .lead {
     margin: -6px 0 0;
-  }
-  .row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-  .banner {
-    margin: 0;
-    padding: 10px 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--surface);
-  }
-  .banner.err {
-    border-color: var(--err);
-  }
-  .banner.warn {
-    border-color: var(--warn);
   }
   p {
     margin: 0;
   }
   @media (max-width: 760px) {
     .settings {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
     }
     .side {
       position: static;
       flex-direction: row;
-      flex-wrap: wrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin: 0 calc(-1 * var(--gutter));
+      padding: 0 var(--gutter) 4px;
+      flex-wrap: nowrap;
     }
     .side h1 {
-      flex-basis: 100%;
+      display: none;
+    }
+    .side a {
+      flex: none;
+      white-space: nowrap;
+    }
+    section {
+      padding: 16px;
     }
   }
 </style>

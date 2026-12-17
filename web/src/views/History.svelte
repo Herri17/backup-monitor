@@ -205,7 +205,7 @@
     margin-bottom: 12px;
   }
   h1 {
-    font-size: 1.25rem;
+    font-size: var(--fs-title3);
   }
   .head p {
     margin: 0;
@@ -248,23 +248,6 @@
   legend {
     float: left;
     margin-right: 4px;
-  }
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    border-radius: 999px;
-    padding: 3px 11px;
-    font-size: 0.85rem;
-    cursor: pointer;
-    min-height: 30px;
-  }
-  .toggle[aria-pressed='true'] {
-    border-color: var(--accent-strong);
-    background: color-mix(in srgb, var(--accent-strong) 12%, var(--surface));
-    font-weight: 600;
   }
   .st-ok :global(.icon) {
     color: var(--ok);
