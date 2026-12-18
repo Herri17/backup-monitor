@@ -83,7 +83,11 @@ export function createMockSources(clock: () => number = () => Math.floor(Date.no
   const pveFx = load<PveFixture>('pve.json');
   const pbsFx = load<PbsFixture>('pbs.json');
   const startedAt = clock();
-  const shift = Math.floor((startedAt - pveFx.capturedAt) / 86400) * 86400;
+  // Whole days, so schedules keep their time of day. Anchored on the newest
+  // task rather than the capture time: the latest nightly run then always
+  // lies within the past 24 h and the demo does not look stale.
+  const newest = Math.max(...pveFx.tasks.map((t) => t.endtime ?? t.starttime));
+  const shift = Math.floor((startedAt - newest) / 86400) * 86400;
   const sh = (t: number | undefined) => (t === undefined ? undefined : t + shift);
 
   // ---- PVE ----------------------------------------------------------------

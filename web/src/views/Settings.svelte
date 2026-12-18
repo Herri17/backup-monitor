@@ -71,10 +71,11 @@
 
   const fieldsOf = (...s: SettingsSection[]) => (view?.fields ?? []).filter((f) => s.includes(f.section));
   const readOnly = $derived(!view?.writable);
-  const callback = $derived.by(() => {
+  const base = $derived.by(() => {
     const pub = view?.fields.find((f) => f.key === 'PUBLIC_URL')?.value;
-    return `${(pub || location.origin).replace(/\/+$/, '')}/auth/oidc/callback`;
+    return (pub || location.origin).replace(/\/+$/, '');
   });
+  const callback = $derived(`${base}/auth/oidc/callback`);
   const MODE_TEXT: Record<string, string> = {
     login: 'Eigene Anmeldung (lokal und/oder OIDC).',
     proxy: 'Anmeldung beim Reverse Proxy, jeder dort ist Admin.',
@@ -245,13 +246,13 @@
         {@render head('Schnittstellen', 'api.md')}
         <dl class="endpoints">
           <dt>REST-API</dt>
-          <dd class="mono">{location.origin}/api/v1/</dd>
+          <dd class="mono">{base}/api/v1/</dd>
           <dt>Ampel für Dashboards</dt>
-          <dd class="mono">{location.origin}/api/v1/summary</dd>
+          <dd class="mono">{base}/api/v1/summary</dd>
           <dt>Prometheus</dt>
-          <dd class="mono">{location.origin}/metrics</dd>
+          <dd class="mono">{base}/metrics</dd>
           <dt>OpenAPI</dt>
-          <dd class="mono">{location.origin}/api/v1/openapi.json</dd>
+          <dd class="mono">{base}/api/v1/openapi.json</dd>
         </dl>
         {#if view.mode === 'proxy'}
           <p class="small muted">Mit Token geht der Zugriff auch direkt auf den Container, ohne den Reverse Proxy.</p>

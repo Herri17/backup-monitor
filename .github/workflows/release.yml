@@ -1,7 +1,7 @@
 name: Release
 
 # Tag v1.2.3 → multi-arch image ghcr.io/<owner>/backup-monitor:v1.2.3 (+ latest).
-# The package inherits the repository's visibility (private).
+# The package is linked to this repository (label org.opencontainers.image.source).
 on:
   push:
     tags: ['v*']
@@ -48,8 +48,8 @@ jobs:
           cache-to: type=gha,mode=max
 
   cleanup:
-    # GHCR free tier: 500 MB for private packages (shared with other packages
-    # of the account). Keep only the last two releases.
+    # Keep only the last two releases in GHCR (older tags stay in git and can be
+    # rebuilt).
     needs: image
     runs-on: ubuntu-latest
     permissions:
