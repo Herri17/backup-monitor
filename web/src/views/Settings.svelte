@@ -15,17 +15,19 @@
   import { auth, loadMe, loadThemes, navigate, refresh, route } from '../lib/state.svelte.ts';
 
   type Section = 'proxmox' | 'access' | 'users' | 'notifications' | 'api' | 'display' | 'appearance' | 'themes' | 'advanced' | 'account';
-  const SECTIONS: { id: Section; label: string; icon: IconName; admin: boolean }[] = [
-    { id: 'proxmox', label: 'Proxmox', icon: 'server', admin: true },
-    { id: 'access', label: 'Zugriff & Anmeldung', icon: 'shield', admin: true },
-    { id: 'users', label: 'Benutzer', icon: 'user', admin: true },
-    { id: 'notifications', label: 'Benachrichtigungen', icon: 'bell', admin: true },
-    { id: 'api', label: 'API', icon: 'code', admin: true },
-    { id: 'display', label: 'Anzeige & Bewertung', icon: 'monitor', admin: true },
-    { id: 'appearance', label: 'Darstellung', icon: 'sun', admin: false },
-    { id: 'themes', label: 'Eigene Designs', icon: 'palette', admin: true },
-    { id: 'advanced', label: 'Erweitert', icon: 'sliders', admin: true },
-    { id: 'account', label: 'Mein Konto', icon: 'key', admin: false },
+  // Grouped like the iOS Settings app: on small screens a list of these rows is
+  // the start page and each section opens full screen with a back link.
+  const SECTIONS: { id: Section; label: string; hint: string; icon: IconName; admin: boolean; group: string }[] = [
+    { id: 'proxmox', label: 'Proxmox', hint: 'PVE und PBS', icon: 'server', admin: true, group: 'Quellen' },
+    { id: 'access', label: 'Zugriff & Anmeldung', hint: 'Quell-IPs, OIDC', icon: 'shield', admin: true, group: 'Zugriff' },
+    { id: 'users', label: 'Benutzer', hint: 'Admins und Leser', icon: 'user', admin: true, group: 'Zugriff' },
+    { id: 'api', label: 'API', hint: 'Tokens, Prometheus', icon: 'code', admin: true, group: 'Zugriff' },
+    { id: 'notifications', label: 'Benachrichtigungen', hint: 'Telegram, E-Mail, Webhooks', icon: 'bell', admin: true, group: 'Meldungen' },
+    { id: 'display', label: 'Anzeige & Bewertung', hint: 'Zeitzone, veraltet nach', icon: 'monitor', admin: true, group: 'Anzeige' },
+    { id: 'appearance', label: 'Darstellung', hint: 'Design, Hell oder Dunkel', icon: 'sun', admin: false, group: 'Anzeige' },
+    { id: 'themes', label: 'Eigene Designs', hint: 'ZIP hochladen', icon: 'palette', admin: true, group: 'Anzeige' },
+    { id: 'advanced', label: 'Erweitert', hint: 'Intervalle, Zeitlimits', icon: 'sliders', admin: true, group: 'System' },
+    { id: 'account', label: 'Mein Konto', hint: 'Passwort', icon: 'key', admin: false, group: 'System' },
   ];
 
   const isAdmin = $derived(auth.me?.admin === true);
@@ -34,6 +36,14 @@
     const s = route.params.get('s') as Section | null;
     return visible.some((v) => v.id === s) ? s! : visible[0]!.id;
   });
+  /** A section was picked: on small screens it replaces the list. */
+  const picked = $derived(route.params.has('s'));
+  const groups = $derived.by(() => {
+    const m = new Map<string, typeof visible>();
+    for (const s of visible) m.set(s.group, [...(m.get(s.group) ?? []), s]);
+    return [...m];
+  });
+  const current = $derived(SECTIONS.find((s) => s.id === section)!);
 
   let view = $state<SettingsView | undefined>();
   let error = $state<string | undefined>();
@@ -95,18 +105,38 @@
   </div>
 {/snippet}
 
-<div class="settings">
+<div class="settings" class:picked>
   <nav class="side" aria-label="Einstellungen">
     <h1>Einstellungen</h1>
-    {#each visible as s (s.id)}
-      <a href="#/settings?s={s.id}" aria-current={section === s.id ? 'page' : undefined} onclick={(e) => (e.preventDefault(), navigate('settings', { s: s.id }))}>
-        <Icon name={s.icon} />
-        {s.label}
-      </a>
+    {#each groups as [group, items] (group)}
+      <div class="group">
+        <h2 class="group-label">{group}</h2>
+        <div class="group-list">
+          {#each items as s (s.id)}
+            <a
+              href="#/settings?s={s.id}"
+              aria-current={picked && section === s.id ? 'page' : undefined}
+              class:current={section === s.id}
+              onclick={(e) => (e.preventDefault(), navigate('settings', { s: s.id }))}
+            >
+              <span class="nav-icon"><Icon name={s.icon} /></span>
+              <span class="nav-text">
+                <span class="nav-label">{s.label}</span>
+                <span class="nav-hint">{s.hint}</span>
+              </span>
+              <span class="nav-chevron"><Icon name="chevron" /></span>
+            </a>
+          {/each}
+        </div>
+      </div>
     {/each}
   </nav>
 
   <div class="content">
+    <div class="page-head">
+      <a class="back" href="#/settings" onclick={(e) => (e.preventDefault(), navigate('settings'))}><Icon name="back" /> Einstellungen</a>
+      <h1>{current.label}</h1>
+    </div>
     {#if isAdmin && view}
       {#if view.configError}
         <p class="banner err" role="alert">
@@ -257,34 +287,67 @@
   .side {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 24px;
     position: sticky;
     top: 12px;
     min-width: 0;
   }
   .side h1 {
-    margin: 0 0 10px;
+    margin: 0;
+  }
+  .group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .group-label {
+    margin: 0;
+    padding: 0 12px;
+    font-size: var(--fs-footnote);
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  .group-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
   .side a {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     min-height: var(--control-h);
     padding: 0 12px;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     color: var(--text-muted);
     text-decoration: none;
+    transition: background-color 0.15s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .side a:hover {
     color: var(--text);
     background: var(--surface-2);
   }
-  .side a[aria-current='page'] {
+  .side a.current {
     color: var(--text);
     background: var(--surface);
     border-color: var(--border);
-    font-weight: 600;
+    font-weight: 500;
+  }
+  .nav-icon {
+    display: inline-flex;
+    flex: none;
+  }
+  .nav-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+  .nav-hint,
+  .nav-chevron,
+  .page-head {
+    display: none;
   }
   .content {
     display: flex;
@@ -326,26 +389,80 @@
   p {
     margin: 0;
   }
+  /* small screens: list as start page, one section full screen with back link */
   @media (max-width: 760px) {
     .settings {
       grid-template-columns: minmax(0, 1fr);
       gap: 16px;
     }
-    .side {
-      position: static;
-      flex-direction: row;
-      overflow-x: auto;
-      scrollbar-width: none;
-      margin: 0 calc(-1 * var(--gutter));
-      padding: 0 var(--gutter) 4px;
-      flex-wrap: nowrap;
-    }
-    .side h1 {
+    .settings.picked .side,
+    .settings:not(.picked) .content {
       display: none;
     }
-    .side a {
-      flex: none;
+    .side {
+      position: static;
+    }
+    .group-label {
+      padding: 0 16px;
+    }
+    .group-list {
+      gap: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .side a,
+    .side a.current {
+      min-height: 3.5rem;
+      padding: 8px 16px;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: var(--text);
+      font-weight: 400;
+    }
+    .side a + a {
+      border-top: 1px solid var(--border);
+    }
+    .side a:active {
+      background: var(--surface-2);
+    }
+    .nav-icon {
+      color: var(--text-muted);
+    }
+    .nav-hint {
+      display: block;
+      font-size: var(--fs-footnote);
+      color: var(--text-muted);
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nav-chevron {
+      display: inline-flex;
+      flex: none;
+      color: var(--text-muted);
+    }
+    .page-head {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+    .back {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: var(--control-h);
+      margin-left: -8px;
+      padding: 0 8px;
+      color: var(--accent-strong);
+      text-decoration: none;
+    }
+    .page-head h1 {
+      font-size: var(--fs-title1);
+      font-weight: 500;
     }
     section {
       padding: 16px;

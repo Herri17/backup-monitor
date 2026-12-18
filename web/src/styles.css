@@ -129,12 +129,12 @@ fieldset {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   border-radius: var(--radius-sm);
-  padding: 0 14px;
+  padding: 0 16px;
   min-height: var(--control-h);
   min-width: var(--control-h);
   cursor: pointer;
@@ -144,8 +144,18 @@ fieldset {
   text-align: center;
   max-width: 100%;
 }
+.btn,
+.toggle {
+  transition:
+    background-color 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .btn:hover {
-  border-color: var(--accent);
+  border-color: var(--text-muted);
+}
+.btn:active,
+.toggle:active {
+  transform: scale(0.98);
 }
 .btn.ghost {
   border-color: transparent;
@@ -189,33 +199,35 @@ fieldset {
   align-items: center;
   gap: 6px;
   min-height: var(--control-h);
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: var(--surface);
   color: var(--text-muted);
   cursor: pointer;
   font-size: var(--fs-sub);
 }
 .toggle:hover {
-  border-color: var(--accent);
+  border-color: var(--text-muted);
 }
 .toggle[aria-pressed='true'] {
   color: var(--text);
   border-color: var(--accent-strong);
-  background: color-mix(in srgb, var(--accent-strong) 12%, var(--surface));
-  font-weight: 600;
+  background: var(--surface-2);
+  font-weight: 500;
 }
 
+/* locations and similar meta: quiet mono tag, not a pill */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 1px 8px;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-family: var(--font-mono);
   font-size: var(--fs-footnote);
-  background: var(--surface-2);
+  color: var(--text-muted);
   white-space: nowrap;
 }
 

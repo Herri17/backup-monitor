@@ -68,7 +68,7 @@
       {/each}
     </nav>
     <div class="tools">
-      {#if status.data?.mock}<span class="chip mock" title="Entwicklungsmodus ohne Live-Zugriff">Mock-Daten</span>{/if}
+      {#if status.data?.mock}<span class="mock small muted" title="Entwicklungsmodus ohne Live-Zugriff">Mock-Daten</span>{/if}
       <button
         class="btn ghost icon"
         onclick={() => applyScheme(nextScheme.id)}
@@ -189,13 +189,9 @@
     border-bottom-color: var(--accent-strong);
   }
   .count {
+    font-family: var(--font-mono);
     font-size: var(--fs-caption);
-    line-height: 1.4;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 0 6px;
-    color: var(--text);
+    color: var(--text-muted);
   }
   .tools {
     display: flex;
@@ -207,7 +203,7 @@
     color: var(--accent-strong);
   }
   .mock {
-    border-style: dashed;
+    padding: 0 8px;
   }
   .tabbar {
     display: none;
