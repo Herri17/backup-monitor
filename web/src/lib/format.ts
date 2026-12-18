@@ -97,3 +97,15 @@ export function bytes(n: number | undefined): string {
 export function percent(fraction: number): string {
   return `${Math.round(fraction * 100)} %`;
 }
+
+/** Calendar day in the display time zone, "2026-10-18", for grouping by day. */
+export function dayKey(t: number): string {
+  const p = parts(t, 'day', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** Short weekday and day of month, "Mo 18". */
+export function dayLabel(t: number): { weekday: string; day: string } {
+  const p = parts(t, 'wd', { weekday: 'short', day: 'numeric' });
+  return { weekday: (p.weekday ?? '').replace('.', ''), day: p.day ?? '' };
+}

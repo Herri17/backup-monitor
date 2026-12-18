@@ -16,7 +16,7 @@
     aria-valuetext={progress?.label ?? (progress ? percent(fraction) : 'unbestimmt')}
   >
     {#if progress}
-      <div class="bar t-{tone}" style:width="{fraction * 100}%"></div>
+      <div class="bar t-{tone}" style:transform="scaleX({fraction})"></div>
     {:else}
       <div class="bar t-{tone} indeterminate"></div>
     {/if}
@@ -33,16 +33,15 @@
     min-width: 0;
   }
   .track {
-    height: 6px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
     overflow: hidden;
   }
   .bar {
     height: 100%;
-    border-radius: 999px;
-    transition: width 0.6s ease;
+    transform-origin: left;
+    transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .t-run {
     background: var(--run);

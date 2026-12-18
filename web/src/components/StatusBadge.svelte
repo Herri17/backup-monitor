@@ -13,21 +13,16 @@
 </span>
 
 <style>
+  /* quiet: icon and text in the status colour, no fill; the icon carries the
+     meaning, the colour only supports it */
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 2px 9px 2px 7px;
-    border-radius: 999px;
+    gap: 6px;
     font-size: var(--fs-footnote);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     color: var(--c);
-    background: color-mix(in srgb, var(--c) var(--tint), transparent);
-    border: 1px solid color-mix(in srgb, var(--c) 30%, transparent);
-  }
-  .compact {
-    padding: 3px;
   }
   .s-ok {
     --c: var(--ok);

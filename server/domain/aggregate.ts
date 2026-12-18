@@ -21,6 +21,9 @@ import { vzdumpProgress, type VzdumpCommand, type VzdumpSummary } from './logpar
 import { kindOfWorker, taskState, worstFinished, worstState } from './status.ts';
 import { parseUpid } from './upid.ts';
 
+/** Days of snapshot times each guest carries for the backup grid of the overview. */
+const RECENT_DAYS = 15;
+
 export interface AggregateOptions {
   now: number;
   scheduleTimeZone: string;
@@ -706,6 +709,8 @@ export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateO
         issues,
       };
       if (latest) guest.latest = latest.time;
+      const recent = [...new Set(snaps.filter((s) => s.time >= opts.now - RECENT_DAYS * 86400).map((s) => s.time))];
+      if (recent.length) guest.recent = recent;
       guests.push(guest);
     }
   }

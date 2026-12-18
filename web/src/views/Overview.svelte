@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { Job, JobKind, TaskRun } from '../../../shared/types.ts';
+  import BackupGrid from '../components/BackupGrid.svelte';
   import Icon from '../components/Icon.svelte';
   import JobTable from '../components/JobTable.svelte';
   import { openLog } from '../components/LogDialog.svelte';
   import Progress from '../components/Progress.svelte';
   import { bytes, dateTime, duration, percent } from '../lib/format.ts';
   import { KIND_LABEL, KIND_ORDER, KIND_SECTION } from '../lib/labels.ts';
-  import { clock, jobs, navigate, pbsLabels, status } from '../lib/state.svelte.ts';
+  import { clock, guests, jobs, navigate, pbsLabels, status, wantGuests } from '../lib/state.svelte.ts';
+
+  wantGuests();
 
   const data = $derived(jobs.data);
   const counts = $derived(status.data?.counts);
@@ -27,12 +30,12 @@
 
   const headline = $derived.by(() => {
     if (!counts) return '';
-    if (status.data && !status.data.mock && status.data.sources.length === 0) return 'Noch nichts eingerichtet.';
-    if (counts.jobs.error > 0) return counts.jobs.error === 1 ? 'Ein Job ist fehlgeschlagen.' : `${counts.jobs.error} Jobs sind fehlgeschlagen.`;
-    if ((counts.guests.unknown ?? 0) > 0) return 'Der Backup-Stand ist gerade nicht vollständig bekannt.';
-    if (guestProblems > 0) return guestProblems === 1 ? 'Ein Gast hat kein aktuelles Backup.' : `${guestProblems} Gäste haben kein aktuelles Backup.`;
-    if (counts.jobs.warning > 0) return 'Alles gesichert, mit Warnungen.';
-    return 'Alles gesichert.';
+    if (status.data && !status.data.mock && status.data.sources.length === 0) return 'Noch nichts eingerichtet';
+    if (counts.jobs.error > 0) return counts.jobs.error === 1 ? 'Ein Job ist fehlgeschlagen' : `${counts.jobs.error} Jobs sind fehlgeschlagen`;
+    if ((counts.guests.unknown ?? 0) > 0) return 'Der Backup-Stand ist gerade nicht vollständig bekannt';
+    if (guestProblems > 0) return guestProblems === 1 ? 'Ein Gast hat kein aktuelles Backup' : `${guestProblems} Gäste haben kein aktuelles Backup`;
+    if (counts.jobs.warning > 0) return 'Alles gesichert, mit Warnungen';
+    return 'Alles gesichert';
   });
 </script>
 
@@ -41,36 +44,46 @@
 {:else if data}
   <section class="tiles" aria-label="Zusammenfassung">
     <p class="headline">{headline}</p>
-    <a class="tile card" href="#/history?state=running" class:active={(counts?.running ?? 0) > 0}>
-      <span class="tile-label"><Icon name="running" /> Läuft gerade</span>
+    <a class="tile card" href="#/history?state=running">
+      <span class="tile-label">{#if counts?.running}<span class="dot s-run" aria-hidden="true"></span>{/if}Läuft gerade</span>
       <span class="tile-value">{counts?.running ?? 0}</span>
-      <span class="tile-sub small muted">{counts?.running ? 'Task' + (counts.running > 1 ? 's' : '') : 'nichts aktiv'}</span>
+      <span class="tile-sub small muted">{counts?.running ? (counts.running > 1 ? 'Tasks' : 'Task') : 'nichts aktiv'}</span>
     </a>
-    <a class="tile card" href="#/history?state=error,warning" class:t-err={(counts?.jobs.error ?? 0) > 0} class:t-warn={!counts?.jobs.error && (counts?.jobs.warning ?? 0) > 0}>
-      <span class="tile-label"><Icon name={problems ? (counts?.jobs.error ? 'error' : 'warning') : 'ok'} /> Jobs</span>
-      <span class="tile-value">{counts?.jobs.ok ?? 0}<span class="of"> / {(data?.jobs ?? []).filter((j) => j.enabled).length} ok</span></span>
+    <a class="tile card" href="#/history?state=error,warning">
+      <span class="tile-label">{#if problems}<span class="dot" class:s-err={counts?.jobs.error} class:s-warn={!counts?.jobs.error} aria-hidden="true"></span>{/if}Jobs ohne Fehler</span>
+      <span class="tile-value">{counts?.jobs.ok ?? 0}<span class="of">von {(data?.jobs ?? []).filter((j) => j.enabled).length}</span></span>
       <span class="tile-sub small muted">
         {#if problems}{counts?.jobs.error ?? 0} Fehler · {counts?.jobs.warning ?? 0} Warnungen{:else}keine Fehler{/if}
       </span>
     </a>
-    <a class="tile card" href="#/guests" class:t-warn={guestProblems > 0}>
-      <span class="tile-label"><Icon name={guestProblems ? 'warning' : counts?.guests.unknown ? 'unknown' : 'ok'} /> Gäste gesichert</span>
-      <span class="tile-value">{counts?.guests.ok ?? 0}<span class="of"> / {(counts?.guests.ok ?? 0) + guestProblems + (counts?.guests.unknown ?? 0)}</span></span>
+    <a class="tile card" href="#/guests">
+      <span class="tile-label">{#if guestProblems}<span class="dot s-warn" aria-hidden="true"></span>{/if}Gäste gesichert</span>
+      <span class="tile-value">{counts?.guests.ok ?? 0}<span class="of">von {(counts?.guests.ok ?? 0) + guestProblems + (counts?.guests.unknown ?? 0)}</span></span>
       <span class="tile-sub small muted">
         {#if counts?.guests.unknown}{`${counts.guests.unknown} unbekannt · `}{/if}{counts?.guests.stale ?? 0} veraltet · {counts?.guests.none ?? 0} ohne · {counts?.guests.unscheduled ?? 0} nicht eingeplant
       </span>
     </a>
     <a class="tile card" href="#/orphans">
-      <span class="tile-label"><Icon name="unknown" /> Verwaist</span>
+      <span class="tile-label">Verwaist</span>
       <span class="tile-value">{counts?.orphans ?? 0}</span>
       <span class="tile-sub small muted">Gruppen ohne Gast in PVE</span>
     </a>
   </section>
 
+  {#if guests.data}
+    <section class="block" aria-labelledby="grid-h">
+      <div class="block-head">
+        <h2 id="grid-h">Backups der letzten 14 Tage</h2>
+        <a class="btn ghost small" href="#/guests"><Icon name="server" /> Alle Gäste</a>
+      </div>
+      <BackupGrid guests={guests.data.guests} now={clock.now} />
+    </section>
+  {/if}
+
   <section class="block" aria-labelledby="running-h">
     <h2 id="running-h">Laufende Tasks</h2>
     {#if data.running.length === 0}
-      <p class="muted small empty">Gerade läuft nichts.</p>
+      <p class="muted small empty">Gerade läuft nichts</p>
     {:else}
       <div class="running">
         {#each data.running as t (t.upid)}
@@ -142,51 +155,52 @@
   }
   .headline {
     grid-column: 1 / -1;
-    margin: 0 0 2px;
-    font-size: var(--fs-title3);
-    font-weight: 600;
+    margin: 0 0 4px;
+    font-size: var(--fs-title2);
+    font-weight: 500;
   }
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 14px 16px;
+    gap: 4px;
+    padding: 16px 20px;
     text-decoration: none;
     color: var(--text);
-    border-left: 4px solid var(--border);
+    transition: border-color 0.15s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .tile:hover {
-    border-color: var(--accent);
-  }
-  .tile.active {
-    border-left-color: var(--run);
-  }
-  .tile.t-err {
-    border-left-color: var(--err);
-  }
-  .tile.t-warn {
-    border-left-color: var(--warn);
+    border-color: var(--text-muted);
   }
   .tile-label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-footnote);
     color: var(--text-muted);
   }
-  .tile.active .tile-label :global(.icon) {
-    color: var(--run);
+  .dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--unknown);
   }
-  .tile.t-err .tile-label :global(.icon) {
-    color: var(--err);
+  .dot.s-run {
+    background: var(--run);
   }
-  .tile.t-warn .tile-label :global(.icon) {
-    color: var(--warn);
+  .dot.s-err {
+    background: var(--err);
+  }
+  .dot.s-warn {
+    background: var(--warn);
   }
   .tile-value {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
     font-size: var(--fs-title1);
-    font-weight: 600;
-    line-height: 1.2;
+    font-weight: 500;
+    line-height: 1.15;
   }
   .of {
     font-size: var(--fs-body);
@@ -194,11 +208,15 @@
     color: var(--text-muted);
   }
   .block {
-    margin-bottom: 28px;
+    margin-bottom: 32px;
   }
   .block > h2,
   .block-head {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .block-head :global(.btn) {
+    flex: none;
+    white-space: nowrap;
   }
   .block-head {
     display: flex;
@@ -218,10 +236,9 @@
     gap: 12px;
   }
   .run {
-    padding: 14px 16px;
+    padding: 16px 20px;
     display: grid;
     gap: 12px;
-    border-left: 4px solid var(--run);
   }
   .run-head {
     display: flex;
@@ -235,7 +252,7 @@
     gap: 12px;
   }
   .ds {
-    padding: 14px 16px;
+    padding: 16px 20px;
     display: grid;
     gap: 8px;
   }
