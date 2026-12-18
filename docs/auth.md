@@ -12,7 +12,7 @@ Er ist deshalb **nie ohne Anmeldung** erreichbar. Er kennt vier Betriebsarten:
 
 Alle Einstellungen dieser Seite gehen in der Oberfläche unter **Einstellungen →
 Zugriff & Anmeldung** bzw. **Benutzer**, oder als Umgebungsvariable (die dann
-Vorrang hat, siehe [README → Einstellungen](../README.md#einstellungen)).
+Vorrang hat, siehe [settings.md → Umgebungsvariablen](settings.md#umgebungsvariablen)).
 
 ## Ersteinrichtung
 

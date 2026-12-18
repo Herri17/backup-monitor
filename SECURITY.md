@@ -2,9 +2,14 @@
 
 ## Lücke melden
 
-Bitte keine öffentlichen Issues für Sicherheitsprobleme. Melde sie direkt an den
-Maintainer (GitHub: @Herri17) per privater Nachricht oder über
-„Security → Report a vulnerability“, sofern aktiviert.
+Bitte keine öffentlichen Issues für Sicherheitsprobleme. Melde sie vertraulich
+über [Security → Report a vulnerability](https://github.com/Herri17/backup-monitor/security/advisories/new).
+Hilfreich sind betroffene Version, Schritte zum Nachstellen und mögliche Folgen.
+
+## Unterstützte Versionen
+
+Korrekturen gibt es für die jeweils neueste Version. Ältere Versionen bitte
+zuerst aktualisieren (siehe README → Update).
 
 ## Regeln für Beiträge
 
@@ -25,6 +30,11 @@ Maintainer (GitHub: @Herri17) per privater Nachricht oder über
 
 ## Betrieb
 
-- Der Monitor braucht nur **lesende** API-Tokens (siehe README).
+- Der Monitor braucht nur **lesende** API-Tokens (siehe [docs/proxmox.md](docs/proxmox.md)).
 - Nie ohne Anmeldung ins Netz stellen: entweder lokaler Login / OIDC des Monitors
   oder ein Reverse Proxy mit eigener Anmeldung davor.
+- API-Tokens nur mit dem nötigen Recht anlegen (für Dashboards „Nur lesen“),
+  mit Ablaufdatum, wo es geht. Sie werden nur als Hash gespeichert.
+- `/data` enthält verschlüsselte Secrets und den Schlüssel dazu. Backups des
+  Volumes entsprechend schützen, oder den Schlüssel per `SETTINGS_KEY` getrennt
+  halten.

@@ -233,7 +233,7 @@
           <input type="password" autocomplete="new-password" required={!draft.secretSet} placeholder={draft.secretSet ? 'Unverändert lassen' : ''} bind:value={draft.secret} />
         </label>
       </div>
-      <p class="hint">Nur Leserechte nötig. <a href={docUrl('README.md#api-tokens')} target="_blank" rel="noopener noreferrer">Tokens anlegen</a></p>
+      <p class="hint">Nur Leserechte nötig. <a href={docUrl('proxmox.md#api-tokens')} target="_blank" rel="noopener noreferrer">Tokens anlegen</a></p>
 
       {#if test}
         <ul class="test small">

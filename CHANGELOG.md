@@ -1,5 +1,18 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- **README neu:** Beschreibung, Funktionen, Screenshots aus dem Mock-Modus,
+  Schnellstart mit `MOCK=1`. Details in eigene Seiten unter `docs/`:
+  `proxmox.md`, `architecture.md`, `development.md`, `troubleshooting.md`;
+  Umgebungsvariablen jetzt in `docs/settings.md`.
+- **Repo öffentlich:** Hinweise auf ein privates Repo und `docker login`
+  entfernt, SECURITY.md mit vertraulicher Meldung über GitHub.
+- **Mock-Modus:** Zeitverschiebung am letzten Lauf ausgerichtet, die
+  Beispieldaten wirken damit zu jeder Tageszeit aktuell.
+- **Einstellungen → API:** die Adressen der Schnittstellen nutzen die
+  öffentliche Adresse, wenn eingetragen.
+
 ## v3.2.1 (2026-12-18)
 
 - **Einstellungen am Handy:** gruppierte Liste als Startseite (wie die

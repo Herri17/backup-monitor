@@ -157,7 +157,7 @@ Lokal ohne Container: `THEMES_DIR=./themes npm run dev`.
 
 1. Design in der Auswahl wählen, hell und dunkel ansehen.
 2. Übersicht mit laufendem Task, Fehlern und Warnungen ansehen (zum Testen
-   `MOCK=1` und `MOCK_DOWN=pbs`, siehe README).
+   `MOCK=1` und `MOCK_DOWN=pbs`, siehe [development.md](development.md#mock-daten)).
 3. Fokus mit der Tab-Taste: Der Fokusrahmen (`--accent-strong`) muss überall
    sichtbar sein.
 4. Kontraste z. B. mit den Entwicklertools des Browsers prüfen
