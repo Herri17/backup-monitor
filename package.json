@@ -1,6 +1,6 @@
 {
   "name": "backup-monitor",
-  "version": "3.2.0",
+  "version": "3.2.1",
   "private": true,
   "description": "PBS Monitor: read-only Übersicht über Backups, GC, Prune, Sync und Verify in Proxmox VE und Proxmox Backup Server",
   "license": "MIT",
