@@ -1,5 +1,16 @@
 # Änderungen
 
+## v3.2.1 (2026-12-18)
+
+- **Einstellungen am Handy:** gruppierte Liste als Startseite (wie die
+  iOS-App Einstellungen), jeder Abschnitt öffnet als eigene Seite mit
+  „‹ Einstellungen“. Keine seitlich wischbare Reiterleiste mehr. Am Desktop
+  dieselben Gruppen in der Seitenleiste.
+- **Ruhigere Oberfläche** (nach unslop von Damir Sokolovsky, CC BY 4.0):
+  Kennzahlen ohne farbige Streifen, einheitliche Zahlen („9 von 13“),
+  Status ohne Füllung, Orte als schlichte Tags statt Pillen, ruhigere
+  Hover- und Fortschrittsanimationen.
+
 ## v3.2.0 (2026-12-17)
 
 - **API:** alle Daten unter `/api/v1/`, abgesichert mit API-Tokens
