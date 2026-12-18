@@ -1,15 +1,12 @@
 <script lang="ts">
   import type { Job, JobKind, TaskRun } from '../../../shared/types.ts';
-  import BackupGrid from '../components/BackupGrid.svelte';
   import Icon from '../components/Icon.svelte';
   import JobTable from '../components/JobTable.svelte';
   import { openLog } from '../components/LogDialog.svelte';
   import Progress from '../components/Progress.svelte';
   import { bytes, dateTime, duration, percent } from '../lib/format.ts';
   import { KIND_LABEL, KIND_ORDER, KIND_SECTION } from '../lib/labels.ts';
-  import { clock, guests, jobs, navigate, pbsLabels, status, wantGuests } from '../lib/state.svelte.ts';
-
-  wantGuests();
+  import { clock, jobs, navigate, pbsLabels, status } from '../lib/state.svelte.ts';
 
   const data = $derived(jobs.data);
   const counts = $derived(status.data?.counts);
@@ -69,16 +66,6 @@
       <span class="tile-sub small muted">Gruppen ohne Gast in PVE</span>
     </a>
   </section>
-
-  {#if guests.data}
-    <section class="block" aria-labelledby="grid-h">
-      <div class="block-head">
-        <h2 id="grid-h">Backups der letzten 14 Tage</h2>
-        <a class="btn ghost small" href="#/guests"><Icon name="server" /> Alle Gäste</a>
-      </div>
-      <BackupGrid guests={guests.data.guests} now={clock.now} />
-    </section>
-  {/if}
 
   <section class="block" aria-labelledby="running-h">
     <h2 id="running-h">Laufende Tasks</h2>

@@ -98,8 +98,6 @@ export interface Guest {
   /** Keys of enabled PVE backup jobs that include this guest. */
   jobs: string[];
   latest?: number;
-  /** Snapshot times of the last 15 days, newest first, one per time across all locations. */
-  recent?: number[];
   snapshotCount: number;
   locations: Location[];
   health: GuestHealth;
