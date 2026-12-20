@@ -45,7 +45,7 @@ Standardwerte, in den Einstellungen unter „Erweitert“ änderbar:
 ## Zuordnung
 
 - **Gast ↔ Backup-Gruppe:** über Typ und VMID.
-- **PVE-Storage ↔ PBS-Instanz:** gleicher Fingerprint oder Host.
+- **PVE-Storage ↔ PBS-Instanz:** gleicher Fingerprint oder Host. Jobs auf Storages ohne PBS (NFS u. a.) bewerten den Gast über den letzten erfolgreichen Lauf, siehe [settings.md](settings.md#backups-ohne-pbs).
 - **vzdump-Task ↔ Job:** Storage und Auswahl aus der ersten Logzeile, ersatzweise über den Zeitplan. PVE-Cluster-Jobs laufen auf jedem Node als eigener Task, ein Lauf fasst sie zusammen.
 - **Nächster Lauf:** PVE und PBS liefern `next-run`. Fehlt der Wert, rechnet `server/schedule/calendar.ts` ihn aus dem Kalender-Event in `SCHEDULE_TZ`, inklusive Sommerzeit.
 

@@ -67,6 +67,14 @@ Ohne eigene Anmeldung gilt jeder, der über diese IPs kommt, als Admin (Betriebs
 
 (`STALE_HOURS`, Standard 26) Hat ein Gast mit Backup-Job so lange kein neues Backup, gilt er als veraltet: rot in der Übersicht, Meldung „Backup veraltet“. 26 h lassen bei täglichen Backups etwas Luft.
 
+### Backups ohne PBS
+
+Sichert ein Job per vzdump auf einen Storage ohne PBS (NFS, CIFS, Verzeichnis), sieht der Monitor dort keine Snapshots. Gehen **alle** aktiven Jobs eines Gasts auf solche Storages, zählt deshalb der letzte erfolgreiche vzdump-Lauf für diesen Gast als letztes Backup, aus dem Task-Log je Gast. Veraltet nach und Abweichungen je Gast gelten wie bei PBS. In der Liste der Gäste steht der Storage mit „ohne PBS“, die Spalte Snapshots zeigt „–“.
+
+Typischer Fall: die VM des PBS selbst, die bewusst nicht auf den PBS gesichert wird. Bei wöchentlichem Job die Abweichung passend setzen, z. B. `200=192`.
+
+Grenzen: Der Monitor sieht nur Läufe innerhalb der [Historie](#historie). Ob die Datei auf dem Storage noch existiert (Aufbewahrung, von Hand gelöscht), prüft er nicht. Hat ein Gast zusätzlich einen Job auf PBS, zählen wie bisher nur die PBS-Snapshots.
+
 ### Abweichungen je Gast
 
 (`STALE_OVERRIDES`) Eigene Schwellwerte für einzelne Gäste, kommagetrennt als `VMID=Stunden`, z. B. `200=192` für ein wöchentliches Backup. `0` = nie veraltet.

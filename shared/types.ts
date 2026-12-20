@@ -101,6 +101,12 @@ export interface Guest {
   snapshotCount: number;
   locations: Location[];
   health: GuestHealth;
+  /**
+   * Set when every job of the guest writes to a storage without PBS (e.g.
+   * vzdump to NFS). Health and `latest` then come from the last successful
+   * vzdump run instead of snapshots, which are not visible there.
+   */
+  externalStorages?: string[];
   /** Threshold in hours that applies to this guest. */
   staleHours: number;
   issues: string[];

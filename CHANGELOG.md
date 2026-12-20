@@ -1,6 +1,13 @@
 # Änderungen
 
-## Unveröffentlicht
+## v3.3.0 (2026-12-20)
+
+- **Backups ohne PBS:** Gehen alle Jobs eines Gasts per vzdump auf einen
+  Storage ohne PBS (NFS, CIFS, Verzeichnis), zählt der letzte erfolgreiche
+  Lauf als Backup, statt dass der Gast dauerhaft als „kein Backup“ und die
+  Ampel als Fehler erscheint. Veraltet nach und Abweichungen je Gast gelten
+  wie bei PBS. Typischer Fall: die VM des PBS selbst. In der API neu:
+  `externalStorages` je Gast. Doku: `docs/settings.md#backups-ohne-pbs`.
 
 - **README neu:** Beschreibung, Funktionen, Screenshots aus dem Mock-Modus,
   Schnellstart mit `MOCK=1`. Details in eigene Seiten unter `docs/`:

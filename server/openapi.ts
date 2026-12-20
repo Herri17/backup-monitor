@@ -93,6 +93,7 @@ export function openapi(): unknown {
           snapshotCount: { type: 'integer' },
           health: { type: 'string', enum: ['ok', 'stale', 'none', 'unscheduled', 'unknown'] },
           staleHours: { type: 'integer' },
+          externalStorages: { type: 'array', items: { type: 'string' }, description: 'Nur bei Gästen, deren Jobs alle auf Storages ohne PBS sichern: Zustand und latest kommen dann aus dem letzten erfolgreichen vzdump-Lauf.' },
         }),
         Snapshot: anyObj,
         Datastore: obj({ pbs: { type: 'string' }, store: { type: 'string' }, total: { type: 'integer' }, used: { type: 'integer' }, avail: { type: 'integer' }, estimatedFull: ts }),

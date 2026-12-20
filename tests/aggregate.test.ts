@@ -150,13 +150,76 @@ describe('edge cases', () => {
     pve.storages = [{ storage: 'S', type: 'dir' }];
     pve.tasks.set('t', task({ upid: 't' }));
     const m = aggregate([pve], [], opts);
+    // storage without PBS: judged by the successful run (see below)
     expect(m.guests.map((g) => [g.vmid, g.health])).toEqual([
-      [100, 'none'],
+      [100, 'ok'],
       [101, 'unscheduled'],
     ]);
-    expect(m.guests[0]!.issues[0]).toContain('kein PBS');
+    expect(m.guests[0]!.externalStorages).toEqual(['S']);
     // no PBS configured → no orphans, no crash
     expect(m.orphans).toEqual([]);
+  });
+
+  describe('backup target without PBS (vzdump to NFS)', () => {
+    const DAY = 86400;
+    const setup = (tasks: PveTask[], extra: Partial<PveBackupJob> = {}) => {
+      const pve = emptyPve('c', 'c');
+      pve.guests = [{ vmid: 150, type: 'qemu', node: 'pve', status: 'running', name: 'pbs' }];
+      pve.jobs = [job('w', { schedule: 'sun 04:00', storage: 'nfs', vmid: '150', ...extra })];
+      pve.storages = [{ storage: 'nfs', type: 'nfs' }];
+      for (const t of tasks) {
+        pve.tasks.set(t.upid, t);
+        pve.summaries.set(t.upid, parseVzdumpLog(['INFO: starting new backup job: vzdump 150 --storage nfs --mode snapshot', ...(t.status === 'OK' ? ['INFO: Starting Backup of VM 150 (qemu)', 'INFO: Finished Backup of VM 150 (00:03:00)'] : ['INFO: Starting Backup of VM 150 (qemu)', 'ERROR: Backup of VM 150 failed - nfs not online'])]));
+      }
+      return pve;
+    };
+    const run = (ago: number, status = 'OK', node = 'pve') =>
+      task({ upid: `UPID:${node}:${ago}:${status}`, node, starttime: NOW - ago, endtime: NOW - ago + 180, status, id: '' });
+
+    it('counts the last successful run as the backup', () => {
+      const m = aggregate([setup([run(2 * DAY), run(9 * DAY)])], [], { ...opts, staleOverrides: new Map([[150, 192]]) });
+      const g = m.guests[0]!;
+      expect(g.health).toBe('ok');
+      expect(g.latest).toBe(NOW - 2 * DAY);
+      expect(g.externalStorages).toEqual(['nfs']);
+      expect(g.issues).toEqual([]);
+    });
+
+    it('becomes stale after the threshold, as with PBS', () => {
+      const m = aggregate([setup([run(2 * DAY)])], [], opts);
+      expect(m.guests[0]!.health).toBe('stale');
+    });
+
+    it('a failed run is no backup', () => {
+      const m = aggregate([setup([run(DAY, 'job errors')])], [], opts);
+      const g = m.guests[0]!;
+      expect(g.health).toBe('none');
+      expect(g.issues.join(' ')).toContain('Kein erfolgreicher Lauf');
+    });
+
+    it('an OK task without log only counts on the guest\'s node', () => {
+      const pve = setup([]);
+      const sun0400 = NOW - 15 * 3600 + 1; // matched to the job by its schedule
+      pve.tasks.set('a', task({ upid: 'a', node: 'pve1', starttime: sun0400, endtime: sun0400 + 100 }));
+      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('none');
+      pve.tasks.set('b', task({ upid: 'b', node: 'pve', starttime: sun0400, endtime: sun0400 + 100 }));
+      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('ok');
+    });
+
+    it('stays independent of an unreachable PBS', () => {
+      const pbs = emptyPbs('p', 'p', '10.0.0.1'); // no datastores yet
+      const m = aggregate([setup([run(3600)])], [pbs], opts);
+      expect(m.guests[0]!.health).toBe('ok');
+    });
+
+    it('guests with a PBS job as well are judged by snapshots', () => {
+      const pve = setup([run(3600)]);
+      pve.jobs!.push(job('p', { schedule: '02:00', storage: 'pbs1', vmid: '150' }));
+      pve.storages!.push({ storage: 'pbs1', type: 'pbs', datastore: 'ds', server: '10.0.0.1' });
+      const g = aggregate([pve], [], opts).guests[0]!;
+      expect(g.externalStorages).toBeUndefined();
+      expect(g.health).toBe('none');
+    });
   });
 
   it('no orphans while the PVE guest list is missing', () => {

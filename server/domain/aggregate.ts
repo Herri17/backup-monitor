@@ -352,12 +352,29 @@ function pbsForStorage(storage: PveStorage, pbs: PbsRaw[]): Location | undefined
   return { pbs: inst.id, datastore: storage.datastore, ns: storage.namespace ?? '' };
 }
 
+/**
+ * Start of the newest vzdump run of these jobs that backed up the guest.
+ * Uses the per-guest result from the task log; a task that ended "OK" on the
+ * guest's node counts as well while its log has not been read yet.
+ */
+function lastExternalBackup(vmid: number, node: string, jobKeys: Set<string>, tasks: TaskRun[]): number | undefined {
+  let best: number | undefined;
+  for (const t of tasks) {
+    if (t.source !== 'pve' || !t.jobKey || !jobKeys.has(t.jobKey) || t.end === undefined) continue;
+    const r = t.guests?.find((x) => x.vmid === vmid);
+    const ok = r ? r.state === 'ok' || r.state === 'warning' : !t.guests?.length && t.state === 'ok' && t.node === node;
+    if (ok && (best === undefined || t.start > best)) best = t.start;
+  }
+  return best;
+}
+
 export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateOptions): Model {
   const jobs: Job[] = [];
   const tasks: TaskRun[] = [];
   const jobRunsByKey = new Map<string, JobRun[]>();
   const jobGuestIds = new Map<string, number[]>();
   const jobTargetsPbs = new Map<string, boolean>();
+  const jobStorage = new Map<string, string>();
 
   // ---- PVE ----------------------------------------------------------------
   for (const inst of pveList) {
@@ -387,6 +404,7 @@ export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateO
       jobRunsByKey.set(key, runs);
       jobGuestIds.set(key, covered.get(job.id)!.map((g) => g.vmid));
       jobTargetsPbs.set(key, storage ? storage.type === 'pbs' : true);
+      if (job.storage) jobStorage.set(key, job.storage);
 
       const details: Job['details'] = [
         { label: 'Auswahl', value: selectionText(job) },
@@ -668,18 +686,31 @@ export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateO
       const staleHours = opts.staleOverrides.get(g.vmid) ?? opts.staleHours;
       const issues: string[] = [];
       let health: GuestHealth;
+      // Jobs that only write to storages without PBS (e.g. vzdump to NFS):
+      // there are no snapshots to see, so the last successful run counts.
+      const external = myJobs.length > 0 && myJobs.every((j) => jobTargetsPbs.get(j.key) === false);
+      let externalLatest: number | undefined;
+      if (external) externalLatest = lastExternalBackup(g.vmid, g.node, new Set(myJobs.map((j) => j.key)), tasks);
       if (myJobs.length === 0) {
         health = 'unscheduled';
         if (snaps.length) issues.push('In keinem aktiven Backup-Job, vorhandene Snapshots werden nicht mehr fortgeschrieben');
+      } else if (external) {
+        if (externalLatest === undefined) {
+          health = 'none';
+          issues.push('Kein erfolgreicher Lauf in der Historie (Ziel ohne PBS)');
+        } else if (staleHours > 0 && opts.now - externalLatest > staleHours * 3600) {
+          health = 'stale';
+        } else {
+          health = 'ok';
+        }
       } else if (!latest) {
         health = 'none';
-        if (myJobs.every((j) => jobTargetsPbs.get(j.key) === false)) issues.push('Backup-Ziel ist kein PBS, Snapshots sind hier nicht sichtbar');
       } else if (staleHours > 0 && opts.now - latest.time > staleHours * 3600) {
         health = 'stale';
       } else {
         health = 'ok';
       }
-      if (!snapshotsComplete && (health === 'none' || health === 'stale')) {
+      if (!external && !snapshotsComplete && (health === 'none' || health === 'stale')) {
         health = 'unknown';
         issues.push('Snapshot-Daten unvollständig, ein PBS ist nicht erreichbar');
       }
@@ -706,6 +737,10 @@ export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateO
         issues,
       };
       if (latest) guest.latest = latest.time;
+      if (external) {
+        guest.externalStorages = [...new Set(myJobs.map((j) => jobStorage.get(j.key)).filter((x): x is string => !!x))];
+        if (externalLatest !== undefined && (guest.latest === undefined || externalLatest > guest.latest)) guest.latest = externalLatest;
+      }
       guests.push(guest);
     }
   }
