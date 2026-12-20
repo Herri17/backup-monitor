@@ -150,10 +150,11 @@
             </td>
             <td data-label="Node">{g.node}</td>
             <td data-label="Letztes Backup"><When t={g.latest} empty="keins" /></td>
-            <td data-label="Snapshots" class="num">{g.snapshotCount}</td>
+            <td data-label="Snapshots" class="num">{g.externalStorages && g.snapshotCount === 0 ? '–' : g.snapshotCount}</td>
             <td data-label="Orte">
               <div class="chips">
                 {#each g.locations as l (l.pbs + l.datastore + l.ns)}<span class="chip">{locationLabel(l, labels, multiPbs)}</span>{/each}
+                {#each g.externalStorages ?? [] as st (st)}<span class="chip" title="Storage ohne PBS: bewertet nach dem letzten erfolgreichen Lauf">{st} · ohne PBS</span>{/each}
               </div>
               {#if g.jobs.length}<div class="small muted">{g.jobs.map((j) => jobLabel.get(j) ?? j).join(', ')}</div>{/if}
             </td>

@@ -42,7 +42,7 @@ PBS Monitor sammelt dafür alle Backup-, Garbage-Collection-, Prune-, Verify- un
 ## Funktionen
 
 - 📊 **Übersicht:** laufende Tasks mit Fortschritt, letzter und nächster Lauf je Job, fehlgeschlagene Gäste, Belegung der Datastores. Eine Zeile oben sagt, ob alles in Ordnung ist.
-- 🖥️ **Gäste:** jede VM und jeder Container mit letztem Backup und Zustand: gesichert, veraltet, kein Backup oder nicht eingeplant. Je Gast alle Snapshots aus allen Datastores mit Größe, Verify-Status, Verschlüsselung, Schutz, Notiz und Kopien.
+- 🖥️ **Gäste:** jede VM und jeder Container mit letztem Backup und Zustand: gesichert, veraltet, kein Backup oder nicht eingeplant. Je Gast alle Snapshots aus allen Datastores mit Größe, Verify-Status, Verschlüsselung, Schutz, Notiz und Kopien. Backups per vzdump auf NFS & Co. (z. B. vom PBS selbst) zählen über den letzten erfolgreichen Lauf.
 - 🕘 **Historie:** alle Läufe aus den Task-Archiven, filterbar nach Zeitraum, Art, Status, Job und Freitext, mit Log je Lauf.
 - 🧹 **Verwaist:** Backup-Gruppen, deren VM oder Container es in PVE nicht mehr gibt.
 - 🔔 **Benachrichtigungen:** Telegram, E-Mail und Webhooks (eigenes JSON, Discord, Slack, Teams, Home Assistant) bei fehlgeschlagenen Jobs, veralteten Backups und nicht erreichbaren Quellen. Jedes Problem einmal, mit Entwarnung und täglicher Zusammenfassung, auf Wunsch mit Log.

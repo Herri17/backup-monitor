@@ -177,7 +177,7 @@ Alle Endpunkte mit Lese-Token. Die Antworten enthalten `generatedAt`: Stand der 
 | `GET /api/v1/jobs` | alle Jobs (Backup, GC, Prune, Verify, Sync) mit Zeitplan, nächstem, letztem und laufendem Lauf; dazu laufende Tasks und Datastores |
 | `GET /api/v1/tasks` | Historie der Tasks, neueste zuerst, filterbar (siehe unten) |
 | `GET /api/v1/log?source=pve&instance=homelab&upid=UPID:…&tail=300` | Ende des Task-Logs (live von PVE/PBS, nur für bekannte Tasks) |
-| `GET /api/v1/guests` | alle Gäste mit `health`, `latest`, `snapshotCount`, `staleHours`, `jobs` |
+| `GET /api/v1/guests` | alle Gäste mit `health`, `latest`, `snapshotCount`, `staleHours`, `jobs`; bei Backups ohne PBS zusätzlich `externalStorages` ([Bewertung](settings.md#backups-ohne-pbs)) |
 | `GET /api/v1/guests/{instance}/{vmid}/snapshots` | Snapshots eines Gasts über alle Datastores |
 | `GET /api/v1/groups/{type}/{id}/snapshots` | Snapshots einer Backup-Gruppe (`vm`, `ct`, `host`) |
 | `GET /api/v1/orphans` | Backup-Gruppen ohne Gast in PVE |
