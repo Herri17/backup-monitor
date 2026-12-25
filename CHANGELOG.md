@@ -1,9 +1,9 @@
 # Änderungen
 
-## Unveröffentlicht
+## v3.3.1 (2026-12-25)
 
-**Sicherheit.** Bitte nach dem nächsten Release aktualisieren, vor allem mit
-eigener Anmeldung (lokal oder OIDC).
+**Sicherheit.** Bitte aktualisieren, vor allem mit eigener Anmeldung (lokal
+oder OIDC).
 
 - **Unbrauchbare Einstellungen:** Ist `settings.json` nicht lesbar oder gehen
   beim Start gespeicherte Zugriffsregeln verloren (z. B. `settings.key`
