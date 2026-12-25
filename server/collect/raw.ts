@@ -31,6 +31,8 @@ export interface PveRaw {
   /** Members of pool-based jobs, from included_volumes. */
   poolMembers: Map<string, number[]>;
   tasks: Map<string, PveTask>;
+  /** Nodes whose task list was read at least once. */
+  taskNodes: Set<string>;
   /** Parsed vzdump logs by UPID (final for finished tasks, latest for running ones). */
   summaries: Map<string, VzdumpSummary>;
 }
@@ -62,7 +64,7 @@ export interface PbsRaw {
 }
 
 export function emptyPve(id: string, label: string): PveRaw {
-  return { id, label, poolMembers: new Map(), tasks: new Map(), summaries: new Map() };
+  return { id, label, poolMembers: new Map(), tasks: new Map(), taskNodes: new Set(), summaries: new Map() };
 }
 
 export function emptyPbs(id: string, label: string, host: string, fingerprint?: string): PbsRaw {

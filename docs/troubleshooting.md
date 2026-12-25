@@ -13,6 +13,7 @@ Logs: `docker logs backup-monitor`. Mehr Details mit Log-Level `debug` (Einstell
 | „… ist nicht erreichbar“ | Netz, Dienst oder Node aus | `curl -k https://<host>:8006/` vom Docker-Host |
 | „HTML-Seite statt Proxmox-API“ | falscher Port oder kein Proxmox | PVE `:8006`, PBS `:8007` |
 | Gast „Unbekannt“ | PBS (noch) nicht erreichbar | Banner oben, Logs |
+| Gast mit Job auf NFS o. ä. „Unbekannt“ kurz nach dem Start | Task-Logs werden noch gelesen | einige Minuten warten |
 | Gast mit Job auf NFS o. ä. „Kein Backup“ | kein erfolgreicher Lauf in der Historie, oder Job zusätzlich auf PBS | Historie des Jobs, [Backups ohne PBS](settings.md#backups-ohne-pbs) |
 | Gast mit wöchentlichem Job „Veraltet“ | Schwellwert 26 h | Abweichung je Gast, z. B. `200=192` |
 | „… antwortet nur teilweise. Nicht aktuell: Snapshots …“ | Snapshot-Liste dauert zu lange | Einstellungen → Erweitert → Zeitlimit „Snapshot-Listen“ erhöhen |

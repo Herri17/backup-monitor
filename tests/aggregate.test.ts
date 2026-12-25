@@ -167,6 +167,8 @@ describe('edge cases', () => {
       pve.guests = [{ vmid: 150, type: 'qemu', node: 'pve', status: 'running', name: 'pbs' }];
       pve.jobs = [job('w', { schedule: 'sun 04:00', storage: 'nfs', vmid: '150', ...extra })];
       pve.storages = [{ storage: 'nfs', type: 'nfs' }];
+      pve.nodes = [{ node: 'pve', status: 'online' }];
+      pve.taskNodes.add('pve');
       for (const t of tasks) {
         pve.tasks.set(t.upid, t);
         pve.summaries.set(t.upid, parseVzdumpLog(['INFO: starting new backup job: vzdump 150 --storage nfs --mode snapshot', ...(t.status === 'OK' ? ['INFO: Starting Backup of VM 150 (qemu)', 'INFO: Finished Backup of VM 150 (00:03:00)'] : ['INFO: Starting Backup of VM 150 (qemu)', 'ERROR: Backup of VM 150 failed - nfs not online'])]));
@@ -201,9 +203,38 @@ describe('edge cases', () => {
       const pve = setup([]);
       const sun0400 = NOW - 15 * 3600 + 1; // matched to the job by its schedule
       pve.tasks.set('a', task({ upid: 'a', node: 'pve1', starttime: sun0400, endtime: sun0400 + 100 }));
-      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('none');
+      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('unknown'); // the log decides
       pve.tasks.set('b', task({ upid: 'b', node: 'pve', starttime: sun0400, endtime: sun0400 + 100 }));
       expect(aggregate([pve], [], opts).guests[0]!.health).toBe('ok');
+    });
+
+    it('is unknown, not missing, until the logs that may hold the backup are read', () => {
+      const pve = setup([run(20 * DAY)]);
+      const health = () => aggregate([pve], [], { ...opts, staleOverrides: new Map([[150, 192]]) }).guests[0]!;
+      expect(health().health).toBe('stale');
+      // run started by hand: only its log tells the job
+      const manual = task({ upid: 'm', node: 'pve', starttime: NOW - 5 * DAY, endtime: NOW - 5 * DAY + 60, id: '150' });
+      pve.tasks.set('m', manual);
+      expect(health()).toMatchObject({ health: 'unknown', issues: ['Task-Logs werden noch gelesen (Ziel ohne PBS)'] });
+      pve.summaries.set('m', parseVzdumpLog(['INFO: starting new backup job: vzdump 150 --storage nfs --mode snapshot', 'INFO: Starting Backup of VM 150 (qemu)', 'INFO: Finished Backup of VM 150 (00:01:00)']));
+      expect(health()).toMatchObject({ health: 'ok', latest: NOW - 5 * DAY });
+    });
+
+    it('unread logs of other guests or older runs change nothing', () => {
+      const pve = setup([run(20 * DAY)]);
+      pve.tasks.set('x', task({ upid: 'x', node: 'pve', starttime: NOW - DAY, endtime: NOW - DAY + 60, id: '151' }));
+      pve.tasks.set('y', task({ upid: 'y', node: 'pve', starttime: NOW - 30 * DAY, endtime: NOW - 30 * DAY + 60, id: '150' }));
+      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('stale');
+    });
+
+    it('is unknown while a task list is missing, an offline node does not count', () => {
+      const pve = setup([]);
+      pve.nodes!.push({ node: 'pve1', status: 'offline' });
+      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('none');
+      pve.nodes![1]!.status = 'online';
+      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('unknown');
+      delete pve.nodes;
+      expect(aggregate([pve], [], opts).guests[0]!.health).toBe('unknown');
     });
 
     it('stays independent of an unreachable PBS', () => {

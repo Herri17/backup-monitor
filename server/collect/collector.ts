@@ -279,6 +279,7 @@ export class Collector {
             this.mergeTasks(own, list, sinceFull, (t) => raw.summaries.delete(t.upid));
             for (const [upid, t] of raw.tasks) if (t.node === n.node && !own.has(upid)) raw.tasks.delete(upid);
             for (const [upid, t] of own) raw.tasks.set(upid, t);
+            raw.taskNodes.add(n.node);
           }),
         ),
     );
