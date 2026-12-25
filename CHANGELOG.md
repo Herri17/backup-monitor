@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## v3.3.2 (2026-12-25)
 
 - **Backups ohne PBS:** Nach einem Neustart gilt ein Gast als „Unbekannt“,
   bis die Task-Logs gelesen sind, statt für einige Minuten als „kein Backup“
