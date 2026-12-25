@@ -368,6 +368,20 @@ function lastExternalBackup(vmid: number, node: string, jobKeys: Set<string>, ta
   return best;
 }
 
+/**
+ * The task history may still hold a newer backup of the guest than `latest`:
+ * after a start the task lists and logs are read step by step (newest first).
+ */
+function historyPending(inst: PveRaw, vmid: number, latest: number | undefined): boolean {
+  if (!inst.nodes || inst.nodes.some((n) => n.status === 'online' && !inst.taskNodes.has(n.node))) return true;
+  for (const t of inst.tasks.values()) {
+    if (t.endtime === undefined || inst.summaries.has(t.upid)) continue;
+    // a run for a single guest carries its ID
+    if (t.starttime > (latest ?? 0) && (!t.id || t.id === String(vmid))) return true;
+  }
+  return false;
+}
+
 export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateOptions): Model {
   const jobs: Job[] = [];
   const tasks: TaskRun[] = [];
@@ -695,13 +709,17 @@ export function aggregate(pveList: PveRaw[], pbsList: PbsRaw[], opts: AggregateO
         health = 'unscheduled';
         if (snaps.length) issues.push('In keinem aktiven Backup-Job, vorhandene Snapshots werden nicht mehr fortgeschrieben');
       } else if (external) {
-        if (externalLatest === undefined) {
-          health = 'none';
-          issues.push('Kein erfolgreicher Lauf in der Historie (Ziel ohne PBS)');
-        } else if (staleHours > 0 && opts.now - externalLatest > staleHours * 3600) {
+        const stale = externalLatest !== undefined && staleHours > 0 && opts.now - externalLatest > staleHours * 3600;
+        if (externalLatest !== undefined && !stale) {
+          health = 'ok';
+        } else if (historyPending(inst, g.vmid, externalLatest)) {
+          health = 'unknown';
+          issues.push('Task-Logs werden noch gelesen (Ziel ohne PBS)');
+        } else if (stale) {
           health = 'stale';
         } else {
-          health = 'ok';
+          health = 'none';
+          issues.push('Kein erfolgreicher Lauf in der Historie (Ziel ohne PBS)');
         }
       } else if (!latest) {
         health = 'none';

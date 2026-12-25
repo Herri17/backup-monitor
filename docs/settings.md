@@ -74,6 +74,8 @@ Sichert ein Job per vzdump auf einen Storage ohne PBS (NFS, CIFS, Verzeichnis), 
 
 Typischer Fall: die VM des PBS selbst, die bewusst nicht auf den PBS gesichert wird. Bei wöchentlichem Job die Abweichung passend setzen, z. B. `200=192`.
 
+Nach einem Neustart liest der Monitor die Task-Logs nach und nach. Solange dort noch ein neueres Backup stehen kann, gilt der Gast als „Unbekannt“.
+
 Grenzen: Der Monitor sieht nur Läufe innerhalb der [Historie](#historie). Ob die Datei auf dem Storage noch existiert (Aufbewahrung, von Hand gelöscht), prüft er nicht. Hat ein Gast zusätzlich einen Job auf PBS, zählen wie bisher nur die PBS-Snapshots.
 
 ### Abweichungen je Gast

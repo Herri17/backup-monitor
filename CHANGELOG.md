@@ -1,5 +1,11 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- **Backups ohne PBS:** Nach einem Neustart gilt ein Gast als „Unbekannt“,
+  bis die Task-Logs gelesen sind, statt für einige Minuten als „kein Backup“
+  oder veraltet mit Ampel auf Fehler.
+
 ## v3.3.1 (2026-12-25)
 
 **Sicherheit.** Bitte aktualisieren, vor allem mit eigener Anmeldung (lokal
