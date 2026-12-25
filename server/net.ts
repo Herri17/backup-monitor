@@ -27,6 +27,23 @@ export function isPrivate(ip: string): boolean {
   return false;
 }
 
+/**
+ * Address of the client behind trusted proxies. X-Forwarded-For is read from
+ * the right (each proxy appends what it saw) up to the first address that is
+ * not a trusted proxy; everything left of it is the client's own claim.
+ */
+export function clientAddress(socketIp: string, forwardedFor: string | undefined, trusted: string[]): string {
+  const known = new Set(trusted.map(normalizeIp));
+  let ip = normalizeIp(socketIp);
+  for (const part of (forwardedFor ?? '').split(',').reverse()) {
+    if (!known.has(ip)) break;
+    const next = normalizeIp(part);
+    if (!isIP(next)) break;
+    ip = next;
+  }
+  return ip;
+}
+
 /** All client addresses a request names in proxy headers (each hop). */
 export function forwardedChain(header: (name: string) => string | undefined): string[] {
   const out: string[] = [];

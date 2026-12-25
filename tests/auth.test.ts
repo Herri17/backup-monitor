@@ -74,6 +74,26 @@ describe('sessions', () => {
   });
 });
 
+describe('session renewal', () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  const oidc = { OIDC_ISSUER: 'https://idp.example.com/', OIDC_CLIENT_ID: 'x', OIDC_CLIENT_SECRET: 'y', PUBLIC_URL: 'http://m.example.com' };
+
+  it('renews local sessions, but not OIDC sessions', async () => {
+    const { app, rt } = makeApp({ AUTH_LOCAL_USER: 'admin', AUTH_LOCAL_PASSWORD_HASH: HASH, ...oidc });
+    const get = (value: object) => app.request('/api/status', { headers: { cookie: `bm_session=${signValue(value, KEY)}` } });
+    const old = await get({ user: 'freund', admin: true, method: 'oidc', exp: now() + 86400 });
+    expect(old.status).toBe(200);
+    expect(old.headers.getSetCookie()).toEqual([]);
+
+    const login = await app.request('/api/auth/login', json({ username: 'admin', password: PASSWORD }));
+    const session = readSession(cookieOf(login).split('=')[1], KEY, now())!;
+    const local = await get({ ...session, exp: now() + 86400 });
+    expect(local.status).toBe(200);
+    expect(local.headers.getSetCookie()[0]).toMatch(/^bm_session=/);
+    expect(rt.built.auth.mode()).toBe('login');
+  });
+});
+
 describe('auth config', () => {
   it('needs user and hash together, a valid hash and PUBLIC_URL for OIDC', () => {
     expect(() => config({ AUTH_LOCAL_USER: 'admin' })).toThrow(/nur zusammen/);
@@ -140,6 +160,36 @@ describe('local login', () => {
     for (let i = 0; i < 10; i++) await app.request('/api/auth/login', json({ username: 'x', password: 'y' }));
     const r = await app.request('/api/auth/login', json({ username: 'admin', password: PASSWORD }));
     expect(r.status).toBe(429);
+  });
+
+  it('counts parallel attempts before checking the password', async () => {
+    const { app } = makeApp(cfg());
+    const all = await Promise.all(Array.from({ length: 30 }, () => app.request('/api/auth/login', json({ username: 'admin', password: 'falsch' }))));
+    expect(all.filter((r) => r.status === 401)).toHaveLength(10);
+    expect(all.filter((r) => r.status === 429)).toHaveLength(20);
+  });
+
+  it('invalid API tokens do not block the login, but are limited themselves', async () => {
+    const { app } = makeApp(cfg());
+    const states: number[] = [];
+    for (let i = 0; i < 12; i++) states.push((await app.request('/api/status', { headers: { authorization: 'Bearer falsch' } })).status);
+    expect(states).toEqual([...Array<number>(10).fill(401), 429, 429]);
+    expect((await app.request('/api/auth/login', json({ username: 'admin', password: PASSWORD }))).status).toBe(200);
+  });
+
+  it('limits request bodies before login, also without Content-Length', async () => {
+    const { app } = makeApp(cfg());
+    expect((await app.request('/api/auth/login', json({ username: 'admin', password: 'x'.repeat(1024 * 1024) }))).status).toBe(413);
+    let n = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (n++ < 50) c.enqueue(new Uint8Array(100_000).fill(97));
+        else c.close();
+      },
+    });
+    const r = await app.request('/api/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body, duplex: 'half' } as RequestInit);
+    expect(r.status).toBe(413);
+    expect(n).toBeLessThan(20);
   });
 
   it('rejects cross-origin logins', async () => {

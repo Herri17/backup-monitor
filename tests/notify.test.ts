@@ -51,6 +51,29 @@ describe('channel settings', () => {
     expect(second.channels[0]!.name).toBe('TG neu');
   });
 
+  it('needs stored secrets again when the target changes', () => {
+    const s = store();
+    const base = { enabled: true, events: [], includeLog: false, logLines: 30 };
+    const mail = { ...base, name: 'M', type: 'email' as const, config: { host: 'smtp.example.com', port: '587', security: 'starttls', user: 'u', from: 'a@example.com', to: 'b@example.com' } };
+    const hook = { ...base, name: 'W', type: 'webhook' as const, config: { preset: 'custom' } };
+    const n = applyUpdate(s, loadNotify(s), {
+      channels: [
+        { ...mail, secrets: { password: 'geheim' } },
+        { ...hook, secrets: { url: 'https://hook.example.com/a', headers: 'Authorization: Bearer x' } },
+      ],
+    });
+    const [m, w] = n.channels.map((c) => c.id);
+    const change = (c: object) => () => applyUpdate(s, n, { channels: [c as never] });
+    for (const c of [{ host: 'evil.example' }, { port: '2525' }, { security: 'none' }]) {
+      expect(change({ ...mail, id: m, config: { ...mail.config, ...c }, secrets: {} })).toThrow(/Passwort erneut/);
+    }
+    expect(change({ ...mail, id: m, config: { ...mail.config, to: 'c@example.com' }, secrets: {} })).not.toThrow();
+    expect(change({ ...mail, id: m, config: { ...mail.config, host: 'neu.example.com' }, secrets: { password: 'neu' } })).not.toThrow();
+    expect(change({ ...hook, id: w, secrets: { url: 'https://evil.example/a' } })).toThrow(/Header erneut/);
+    expect(change({ ...hook, id: w, secrets: { url: 'https://hook.example.com/b' } })).not.toThrow();
+    expect(change({ ...hook, id: w, secrets: { url: 'https://neu.example.com/a', headers: '' } })).not.toThrow();
+  });
+
   it('refuses incomplete or invalid channels', () => {
     const s = store();
     const base = { enabled: true, events: [], includeLog: false, logLines: 30, secrets: {} };

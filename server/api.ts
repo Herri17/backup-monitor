@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { etag } from 'hono/etag';
 import { JOB_KINDS, type JobKind, type RunState } from '../shared/types.ts';
 import type { Config } from './config.ts';
@@ -15,7 +16,7 @@ import { apiPath, type Auth } from './auth/auth.ts';
 import { isLoopback, normalizeIp } from './net.ts';
 
 const STATES: RunState[] = ['running', 'ok', 'warning', 'error', 'unknown'];
-
+const MAX_JSON = 1024 * 1024;
 
 function csv<T extends string>(value: string | undefined, allowed: readonly T[]): T[] | undefined {
   if (!value) return undefined;
@@ -38,19 +39,7 @@ export type ApiExtension = (app: Hono, clientIp: (c: Context) => string) => void
 export function createApp(config: Config, service: Service, staticDir: string, themes: Themes, auth: Auth, extend?: ApiExtension): Hono {
   const app = new Hono();
 
-  const clientIp = (c: Context): string => {
-    let ip = '';
-    try {
-      ip = normalizeIp(getConnInfo(c).remote.address);
-    } catch {
-      /* no socket (tests) */
-    }
-    if (config.trustedProxies.includes(ip)) {
-      const fwd = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-      if (fwd) return fwd;
-    }
-    return ip;
-  };
+  const clientIp = (c: Context): string => auth.clientIp(c);
 
   // Only the reverse proxy (with its own login) and loopback may talk to us,
   // otherwise that login could be bypassed via http://<host-ip>:8080.
@@ -75,6 +64,11 @@ export function createApp(config: Config, service: Service, staticDir: string, t
       "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     );
   });
+
+  // Request bodies are read into memory, partly before any login (login, setup).
+  // Theme uploads have their own, larger limit.
+  const jsonLimit = bodyLimit({ maxSize: MAX_JSON, onError: (c) => c.json({ error: 'Anfrage zu groß' }, 413) });
+  app.use('/api/*', (c, next) => (apiPath(c.req.path) === '/api/themes/upload' ? next() : jsonLimit(c, next)));
 
   // Own login (optional): session required for /api/* except health, themes and login.
   app.use('*', auth.middleware());

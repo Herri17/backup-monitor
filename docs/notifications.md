@@ -21,6 +21,8 @@ Der Monitor meldet Probleme per Telegram, E-Mail oder Webhook (eigenes JSON, Dis
 
 Beliebig viele Kanäle, jeder mit eigener Auswahl der Ereignisse. Bei „Job fehlgeschlagen“ kann jeder Kanal die letzten Zeilen des Task-Logs anhängen (5–200 Zeilen, Standard 30).
 
+Ändert sich das Ziel (SMTP-Server, Port, Verschlüsselung oder der Server eines Webhooks mit eigenen Headern), das Passwort bzw. die Header erneut eingeben.
+
 „Test senden“ prüft die Eingaben schon vor dem Speichern, das Papierflieger-Symbol in der Liste testet einen gespeicherten Kanal.
 
 Geheimnisse (Bot-Token, SMTP-Passwort, Webhook-URL, Header) liegen verschlüsselt in `settings.json` und werden nie wieder angezeigt, nur ersetzt oder entfernt. Auch in Fehlermeldungen und Logs erscheinen sie nicht.

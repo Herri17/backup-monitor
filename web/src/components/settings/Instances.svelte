@@ -56,6 +56,16 @@
       : { original: undefined, id: '', label: '', endpoints: [{ url: '', fingerprint: '' }], tokenId: '', secret: '', secretSet: false };
   }
 
+  /** The stored secret only counts for the saved addresses and fingerprints (checked by the server as well). */
+  const targetsChanged = $derived.by(() => {
+    const saved = list.find((i) => i.id === draft?.original);
+    if (!draft || !saved) return false;
+    const key = (e: { url: string; fingerprint: string }) => `${normalizeUrl(e.url)}|${e.fingerprint.replace(/[^0-9a-f]/gi, '').toUpperCase()}`;
+    const known = new Set(saved.endpoints.map(key));
+    return draft.endpoints.some((e) => e.url && !known.has(key(e)));
+  });
+  const keepSecret = $derived(Boolean(draft?.secretSet) && !targetsChanged);
+
   const toInput = (i: InstanceSettings): InstanceInput => ({ id: i.id, label: i.label, endpoints: i.endpoints, tokenId: i.tokenId });
 
   function normalizeUrl(u: string): string {
@@ -230,10 +240,10 @@
         </label>
         <label class="field">
           <span class="label">Token-Secret</span>
-          <input type="password" autocomplete="new-password" required={!draft.secretSet} placeholder={draft.secretSet ? 'Unverändert lassen' : ''} bind:value={draft.secret} />
+          <input type="password" autocomplete="new-password" required={!keepSecret} placeholder={keepSecret ? 'Unverändert lassen' : draft.secretSet ? 'Bitte erneut eingeben' : ''} bind:value={draft.secret} />
         </label>
       </div>
-      <p class="hint">Nur Leserechte nötig. <a href={docUrl('proxmox.md#api-tokens')} target="_blank" rel="noopener noreferrer">Tokens anlegen</a></p>
+      <p class="hint">Nur Leserechte nötig. <a href={docUrl('proxmox.md#api-tokens')} target="_blank" rel="noopener noreferrer">Tokens anlegen</a>{#if draft.secretSet && targetsChanged}{' '}Adresse oder Fingerprint geändert: bitte das Secret erneut eingeben.{/if}</p>
 
       {#if test}
         <ul class="test small">

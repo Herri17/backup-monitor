@@ -5,6 +5,8 @@
 //   setup  fresh installation: the first visitor from a private network
 //          creates the admin, nothing else is reachable until then
 //   open   demo mode (MOCK) without login
+//   locked the saved settings are unusable and with them the access rules:
+//          closed until repaired on the server (never fall back to setup/proxy)
 //
 // Local login can be switched off (UI for admins, CLI in the container) as
 // long as OIDC is configured; without OIDC it always stays on, so nobody can
@@ -17,8 +19,8 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AuthMeResponse, AuthMode, UserInfo } from '../../shared/types.ts';
 import type { Config } from '../config.ts';
 import { log } from '../log.ts';
-import { forwardedChain, isPrivate, normalizeIp } from '../net.ts';
-import { USER_NAME, type Role, type SettingsStore, type StoredUser } from '../settings.ts';
+import { clientAddress, forwardedChain, isPrivate, normalizeIp } from '../net.ts';
+import { USER_NAME, type SettingsStore, type StoredUser } from '../settings.ts';
 import { DUMMY_HASH, hashPassword, verifyPassword } from './password.ts';
 import { Oidc, OidcError, type OidcPending } from './oidc.ts';
 import { readSession, signValue, verifyValue, type Session } from './session.ts';
@@ -26,6 +28,7 @@ import { Tokens } from './tokens.ts';
 
 const FAIL_WINDOW_S = 15 * 60;
 const FAIL_MAX = 10;
+const FAIL_ENTRIES = 10_000;
 export const MIN_PASSWORD = 12;
 
 /** Paths below /api that work without a session. */
@@ -41,6 +44,8 @@ export interface AuthOptions {
   now?: () => number;
   /** Shared across reloads, so a settings change does not reset the lockout. */
   fails?: FailMap;
+  /** Access rules from the settings were lost at start (see Runtime.start). */
+  accessLost?: () => boolean;
 }
 
 export interface Principal {
@@ -66,6 +71,7 @@ export class Auth {
   private readonly key: Buffer;
   private readonly now: () => number;
   private readonly fails: FailMap;
+  private readonly accessLost: () => boolean;
   private readonly cookie: string;
   private readonly pendingCookie: string;
 
@@ -76,6 +82,7 @@ export class Auth {
     this.key = key;
     this.now = opts.now ?? (() => Math.floor(Date.now() / 1000));
     this.fails = opts.fails ?? new Map();
+    this.accessLost = opts.accessLost ?? (() => false);
     this.oidc = opts.oidc ?? (config.auth.oidc ? new Oidc(config.auth.oidc) : undefined);
     this.tokens = new Tokens(settings, this.now);
     // __Host- cookies: only over https, only for this host, path /.
@@ -103,6 +110,7 @@ export class Auth {
 
   mode(): AuthMode {
     if (this.hasLocal() || this.oidc) return 'login';
+    if (this.settings.broken() || this.accessLost()) return 'locked';
     if (this.config.mock) return 'open';
     if (this.config.trustedProxies.length > 0) return 'proxy';
     return 'setup';
@@ -206,12 +214,38 @@ export class Auth {
     deleteCookie(c, this.cookie, { path: '/', secure: this.cfg.cookieSecure });
   }
 
-  private remote(c: Context): string {
+  /** Address of the client, behind a trusted proxy from X-Forwarded-For. */
+  clientIp(c: Context): string {
+    let ip = '';
     try {
-      return normalizeIp(getConnInfo(c).remote.address);
+      ip = normalizeIp(getConnInfo(c).remote.address);
     } catch {
-      return '127.0.0.1';
+      /* no socket (tests) */
     }
+    return clientAddress(ip, c.req.header('x-forwarded-for'), this.config.trustedProxies);
+  }
+
+  /**
+   * Counts an attempt and returns the seconds to wait if there were too many.
+   * Counting happens before the (slow) check, so parallel attempts cannot slip
+   * through. Logins and API tokens use separate keys.
+   */
+  private attempt(key: string): number | undefined {
+    const now = this.now();
+    const f = this.fails.get(key);
+    const entry = f && f.until > now ? f : { count: 0, until: now + FAIL_WINDOW_S };
+    if (entry.count >= FAIL_MAX) return entry.until - now;
+    entry.count++;
+    this.fails.set(key, entry);
+    if (this.fails.size > FAIL_ENTRIES) {
+      for (const [k, e] of this.fails) if (e.until <= now) this.fails.delete(k);
+      // still too many: drop the oldest
+      for (const k of this.fails.keys()) {
+        if (this.fails.size <= FAIL_ENTRIES) break;
+        this.fails.delete(k);
+      }
+    }
+    return undefined;
   }
 
   /** Setup is only offered to clients in a private network, including every proxy hop. */
@@ -269,16 +303,12 @@ export class Auth {
       const path = apiPath(c.req.path);
       const token = this.token(c);
       if (token === false) {
-        // wrong or expired token: counted like failed logins
-        const ip = this.remote(c);
-        const now = this.now();
-        const f = this.fails.get(ip);
-        const entry = f && f.until > now ? f : { count: 0, until: now + FAIL_WINDOW_S };
-        entry.count++;
-        this.fails.set(ip, entry);
+        // wrong or expired token: limited like failed logins, but counted separately
+        const ip = this.clientIp(c);
+        const wait = this.attempt(`token:${ip}`);
         log.warn('Ungültiger API-Token', { ip, path });
-        if (entry.count > FAIL_MAX) {
-          c.header('Retry-After', String(entry.until - now));
+        if (wait !== undefined) {
+          c.header('Retry-After', String(wait));
           return c.json({ error: 'Zu viele Fehlversuche. Bitte später erneut versuchen.' }, 429);
         }
         c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
@@ -306,11 +336,13 @@ export class Auth {
       if (PUBLIC_API.has(path)) return next();
       const mode = this.mode();
       if (mode === 'setup') return c.json({ error: 'Ersteinrichtung erforderlich', setup: true }, 401);
+      if (mode === 'locked') return c.json({ error: 'Zugriff gesperrt: Die gespeicherten Einstellungen sind unbrauchbar.' }, 503);
       if (mode !== 'login') return next();
       const s = this.session(c);
       if (!s) return c.json({ error: 'Anmeldung erforderlich' }, 401);
-      // sliding renewal: after half of the lifetime a fresh cookie
-      if (s.exp - this.now() < (this.cfg.sessionDays * 86400) / 2) this.setSession(c, s);
+      // sliding renewal: after half of the lifetime a fresh cookie. Not for OIDC:
+      // access and groups are only checked at login, so that has to happen again.
+      if (s.method === 'local' && s.exp - this.now() < (this.cfg.sessionDays * 86400) / 2) this.setSession(c, s);
       return next();
     };
   }
@@ -343,15 +375,21 @@ export class Auth {
     return { name, password };
   }
 
-  async addUser(name: unknown, password: unknown, role: unknown): Promise<void> {
+  /** first: only as the very first user (setup). */
+  async addUser(name: unknown, password: unknown, role: unknown, first = false): Promise<StoredUser> {
     const n = this.checkNew(name, password);
+    const user: StoredUser = { name: n.name, hash: await hashPassword(n.password), role: role === 'viewer' ? 'viewer' : 'admin' };
+    // no await from here on: check and save must not interleave with other requests
+    if (first && this.mode() !== 'setup') throw new AuthError('Die Einrichtung ist bereits abgeschlossen.', 409);
     if (this.localUsers().some((u) => u.name === n.name)) throw new AuthError('Benutzer existiert bereits', 409);
-    const users = [...this.settings.get().users, { name: n.name, hash: await hashPassword(n.password), role: (role === 'viewer' ? 'viewer' : 'admin') as Role }];
-    this.save(users);
+    this.save([...this.settings.get().users, user]);
+    return user;
   }
 
   async updateUser(by: Principal, name: string, patch: { role?: unknown; password?: unknown }): Promise<void> {
     if (this.cfg.local?.user === name) throw new AuthError('Dieser Benutzer ist per Umgebung festgelegt (AUTH_LOCAL_USER).', 409);
+    const hash = patch.password !== undefined ? await hashPassword(this.checkNew(name, patch.password).password) : undefined;
+    // no await from here on, see addUser
     const users = this.settings.get().users.map((u) => ({ ...u }));
     const u = users.find((x) => x.name === name);
     if (!u) throw new AuthError('Unbekannter Benutzer', 404);
@@ -360,7 +398,7 @@ export class Auth {
       if (by.method === 'local' && by.user === name && patch.role !== 'admin') throw new AuthError('Die eigene Admin-Rolle lässt sich nicht entziehen.', 409);
       u.role = patch.role;
     }
-    if (patch.password !== undefined) u.hash = await hashPassword(this.checkNew(name, patch.password).password);
+    if (hash !== undefined) u.hash = hash;
     this.assertAdminRemains(users);
     this.save(users);
   }
@@ -393,10 +431,9 @@ export class Auth {
     app.post('/api/auth/login', async (c) => {
       if (!this.localAllowed()) return c.json({ error: 'Die lokale Anmeldung ist abgeschaltet.' }, 403);
       const ip = clientIp(c);
-      const now = this.now();
-      const f = this.fails.get(ip);
-      if (f && f.until > now && f.count >= FAIL_MAX) {
-        c.header('Retry-After', String(f.until - now));
+      const wait = this.attempt(`login:${ip}`);
+      if (wait !== undefined) {
+        c.header('Retry-After', String(wait));
         return c.json({ error: 'Zu viele Fehlversuche. Bitte später erneut versuchen.' }, 429);
       }
       const b = await body(c);
@@ -405,14 +442,10 @@ export class Auth {
       const user = this.localUsers().find((u) => u.name === username);
       const passOk = await verifyPassword(password, user?.hash ?? DUMMY_HASH);
       if (!user || !passOk) {
-        const entry = f && f.until > now ? f : { count: 0, until: now + FAIL_WINDOW_S };
-        entry.count++;
-        this.fails.set(ip, entry);
-        if (this.fails.size > 10_000) this.fails.clear();
         log.warn('Lokale Anmeldung fehlgeschlagen', { ip, user: username });
         return c.json({ error: 'Benutzername oder Passwort falsch.' }, 401);
       }
-      this.fails.delete(ip);
+      this.fails.delete(`login:${ip}`);
       this.loginLocal(c, user);
       log.info('Angemeldet (lokal)', { user: user.name, ip });
       return c.json({ ok: true });
@@ -431,12 +464,12 @@ export class Auth {
         return c.json({ error: 'Die Ersteinrichtung ist nur aus dem lokalen Netz möglich.' }, 403);
       }
       const b = await body(c);
+      let u: StoredUser;
       try {
-        await this.addUser(b.username, b.password, 'admin');
+        u = await this.addUser(b.username, b.password, 'admin', true);
       } catch (e) {
         return fail(c, e);
       }
-      const u = this.settings.get().users[0]!;
       this.loginLocal(c, u);
       log.info('Ersteinrichtung: Admin angelegt', { user: u.name, ip: clientIp(c) });
       return c.json({ ok: true });

@@ -101,6 +101,28 @@ function str(v: unknown, name: string, max = 2000): string {
   return v.trim();
 }
 
+/**
+ * A stored secret may only go where it already goes: every endpoint must be one
+ * saved for this instance, with the same fingerprint. Otherwise an admin (or an
+ * admin API token) could read it by pointing the instance at another server.
+ */
+function sameTargets(rt: Runtime, type: InstanceType, id: string, endpoints: { url: string; fingerprint?: string }[]): boolean {
+  const key = (e: { url: string; fingerprint?: string }) => {
+    try {
+      return `${new URL(e.url).origin}|${e.fingerprint ? normalizeFingerprint(e.fingerprint) : ''}`;
+    } catch {
+      return undefined; // invalid URL or fingerprint
+    }
+  };
+  const saved = new Set(readInstances(type, rt.merged(), setEnv(rt.env)).find((i) => i.id === id)?.endpoints.map(key));
+  return endpoints.every((e) => {
+    const k = key(e);
+    return k !== undefined && saved.has(k);
+  });
+}
+
+const REENTER = 'Adresse oder Fingerprint geändert, bitte das Token-Secret erneut eingeben';
+
 /** Applies an update to copies of the stored values; returns them plus the plain overlay for validation. */
 function applyUpdate(rt: Runtime, u: SettingsUpdate) {
   const env = setEnv(rt.env);
@@ -119,6 +141,14 @@ function applyUpdate(rt: Runtime, u: SettingsUpdate) {
       if (v) plainSecrets[key] = v;
     } else if (v) values[key] = v;
     else delete values[key];
+  }
+
+  // Same rule for OIDC: the client secret is sent to the issuer.
+  const issuer = rt.merged().OIDC_ISSUER ?? '';
+  const nextIssuer = env.OIDC_ISSUER ?? values.OIDC_ISSUER ?? '';
+  if (nextIssuer && nextIssuer !== issuer) {
+    if (env.OIDC_CLIENT_SECRET !== undefined) throw new BadRequest('Das Client-Secret kommt aus der Umgebung, dann auch die Issuer-URL dort setzen (OIDC_ISSUER)', 409);
+    if (secrets.OIDC_CLIENT_SECRET !== undefined) throw new BadRequest('Issuer-URL geändert, bitte das Client-Secret erneut eingeben');
   }
 
   for (const type of ['pve', 'pbs'] as InstanceType[]) {
@@ -153,6 +183,7 @@ function applyUpdate(rt: Runtime, u: SettingsUpdate) {
       values[k('TOKEN_ID')] = str(inst.tokenId, `${id}: Token-ID`, 200);
       const secret = inst.secret === undefined ? current[k('TOKEN_SECRET')] : str(inst.secret, `${id}: Token-Secret`, 500);
       if (!secret) throw new BadRequest(`${id}: Token-Secret fehlt`);
+      if (inst.secret === undefined && !sameTargets(rt, type, id, urls.map((url, i) => ({ url, fingerprint: fps[i]! })))) throw new BadRequest(`${id}: ${REENTER}`);
       plainSecrets[k('TOKEN_SECRET')] = secret;
     }
     if (ids.size) values[listKey(type)] = [...ids].join(',');
@@ -171,9 +202,13 @@ async function testInstance(rt: Runtime, r: InstanceTestRequest): Promise<Instan
   const tokenId = str(r.tokenId, 'Token-ID', 200);
   if (!/^[^@\s]+@[^!\s]+![^\s]+$/.test(tokenId)) throw new BadRequest('Token-ID: Format user@realm!tokenname');
   let secret = r.secret ? str(r.secret, 'Token-Secret', 500) : undefined;
-  if (!secret && r.id && INSTANCE_ID.test(r.id)) secret = rt.merged()[instanceKey(type, r.id, 'TOKEN_SECRET')];
-  if (!secret) throw new BadRequest('Token-Secret fehlt');
   if (!Array.isArray(r.endpoints) || r.endpoints.length === 0 || r.endpoints.length > 16) throw new BadRequest('Endpunkte fehlen');
+  if (!secret && r.id && INSTANCE_ID.test(r.id)) {
+    secret = rt.merged()[instanceKey(type, r.id, 'TOKEN_SECRET')];
+    const endpoints = r.endpoints.map((e) => ({ url: str(e?.url, 'Endpunkt', 300), fingerprint: str(e?.fingerprint ?? '', 'Fingerprint', 200) }));
+    if (secret && !sameTargets(rt, type, r.id, endpoints)) throw new BadRequest(REENTER);
+  }
+  if (!secret) throw new BadRequest('Token-Secret fehlt');
   const authHeader = type === 'pve' ? `PVEAPIToken=${tokenId}=${secret}` : `PBSAPIToken=${tokenId}:${secret}`;
   const results = await Promise.all(
     r.endpoints.map(async (e) => {

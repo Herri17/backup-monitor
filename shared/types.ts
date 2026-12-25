@@ -246,7 +246,7 @@ export interface ThemesResponse {
   themes: ThemeInfo[];
 }
 
-export type AuthMode = 'login' | 'proxy' | 'setup' | 'open';
+export type AuthMode = 'login' | 'proxy' | 'setup' | 'open' | 'locked';
 
 export interface AuthMeResponse {
   /**
@@ -254,6 +254,7 @@ export interface AuthMeResponse {
    * proxy: no own login, only a reverse proxy (TRUSTED_PROXIES) in front; everybody behind it is admin
    * setup: fresh installation, the first visitor from a private network creates the admin
    * open:  demo mode (MOCK) without login
+   * locked: saved settings unusable and no login left; closed until repaired on the server
    */
   mode: AuthMode;
   /** The monitor has its own login (local and/or OIDC). */
@@ -325,7 +326,7 @@ export interface InstanceInput {
   label: string;
   endpoints: InstanceEndpoint[];
   tokenId: string;
-  /** New secret; omitted = keep the stored one. */
+  /** New secret; omitted = keep the stored one (only while the endpoints stay the same). */
   secret?: string;
 }
 
@@ -377,7 +378,7 @@ export interface InstanceTestRequest {
   endpoints: InstanceEndpoint[];
   tokenId: string;
   secret?: string;
-  /** Use the stored secret of this instance when no secret is given. */
+  /** Use the stored secret of this instance when no secret is given (only for its saved endpoints). */
   id?: string;
 }
 

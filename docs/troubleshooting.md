@@ -23,11 +23,33 @@ Logs: `docker logs backup-monitor`. Mehr Details mit Log-Level `debug` (Einstell
 |---|---|---|
 | „Zugriff nur über den Reverse Proxy.“ | Aufruf nicht über den Proxy | erlaubte Quell-IPs (`TRUSTED_PROXIES`) |
 | „Ersteinrichtung ist nur aus dem lokalen Netz möglich“ | Aufruf über öffentliche IP oder Proxy | aus dem LAN öffnen oder `docker exec -it backup-monitor node server/cli.ts user add admin` |
+| „Zugriff gesperrt“, API antwortet 503 | gespeicherte Einstellungen unbrauchbar | [unten](#zugriff-gesperrt) |
 | Passwort vergessen | | `docker exec -it backup-monitor node server/cli.ts user password <name>` |
 | Lokale Anmeldung abgeschaltet, OIDC geht nicht | Anbieter ausgefallen | `docker exec backup-monitor node server/cli.ts local-login enable` |
 | Nach Neustart abgemeldet | kein Volume für `/data` | Volume einhängen oder `SESSION_SECRET` setzen |
 | API antwortet 401 | Token falsch, abgelaufen oder widerrufen | Einstellungen → API |
 | API antwortet 403 | Token „Nur lesen“ bei einer Änderung, oder direkter Zugriff ohne Token | [api.md](api.md#antwortcodes) |
+
+### Zugriff gesperrt
+
+Der Monitor kann seine gespeicherten Zugriffsregeln nicht mehr lesen und bleibt
+deshalb zu. Der Grund steht im Log: `settings.json` ist beschädigt, oder ein
+gespeicherter Wert ist ungültig, meist weil `settings.key` fehlt oder
+`SETTINGS_KEY` geändert wurde.
+
+- **Am besten:** `settings.json` und `settings.key` im Volume aus einem Backup
+  wiederherstellen und den Container neu starten.
+- **Ohne Backup:** einen lokalen Admin anlegen, anmelden und die Einstellungen
+  korrigieren. Ein Neustart ist nicht nötig. Eine beschädigte Datei bleibt als
+  `settings.json.defekt` liegen.
+
+  ```sh
+  docker exec -it backup-monitor node server/cli.ts user add admin
+  ```
+
+Ein lokaler Benutzer schaltet die eigene Anmeldung ein. Wer vorher nur den
+Login des Reverse Proxys genutzt hat, entfernt ihn nach der Reparatur wieder mit
+`user remove admin`.
 
 ## Einstellungen und Daten
 

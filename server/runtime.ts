@@ -11,7 +11,7 @@ import { createPbsApi } from './clients/pbs.ts';
 import { createPveApi } from './clients/pve.ts';
 import { Collector, type PbsSource, type PveSource } from './collect/collector.ts';
 import { emptyPbs, emptyPve } from './collect/raw.ts';
-import { ConfigError, loadConfig, mergeEnv, type Config, type OidcConfig } from './config.ts';
+import { ConfigError, loadConfig, mergeEnv, setEnv, type Config, type OidcConfig } from './config.ts';
 import type { Oidc } from './auth/oidc.ts';
 import { ApiClient } from './http/client.ts';
 import { log, setLogLevel } from './log.ts';
@@ -59,6 +59,8 @@ export class Runtime {
   private conn = new Map<string, string>();
   /** Saved values were invalid at start: running with the environment only. */
   configError: string | undefined;
+  /** Access rules from the UI were lost with it: without a local user the monitor stays closed. */
+  private accessLost = false;
   /** Survives reloads; reads the current service and config on every round. */
   readonly notifier: Notifier;
 
@@ -95,7 +97,19 @@ export class Runtime {
     return loadConfig(this.merged(overlay));
   }
 
-  /** First build. Invalid saved values: fall back to the environment and report it in the UI. */
+  /** Saved access rules that the environment does not replace. */
+  private hasStoredAccess(): boolean {
+    const s = this.store.get();
+    const env = setEnv(this.env);
+    return [...Object.keys(s.values), ...Object.keys(s.secrets)].some((k) => (k.startsWith('OIDC_') || k === 'TRUSTED_PROXIES') && env[k] === undefined);
+  }
+
+  /**
+   * First build. Invalid saved values: fall back to the environment and report
+   * it in the UI. If access rules are lost that way, the monitor must not
+   * become more open than before: OIDC is off (its group rules may be missing)
+   * and only local users can log in, see Auth.mode().
+   */
   start(): void {
     let config: Config;
     try {
@@ -105,7 +119,13 @@ export class Runtime {
       config = loadConfig(this.merged({})); // environment only; throws if that is invalid too
       this.configError = e.message;
       log.error(`Gespeicherte Einstellungen ungültig, starte nur mit den Umgebungsvariablen: ${e.message}`);
+      this.accessLost = this.hasStoredAccess();
     }
+    if (this.store.broken()) {
+      this.configError = `${this.store.file} ist nicht lesbar`;
+      this.accessLost = true;
+    }
+    if (this.accessLost) delete config.auth.oidc;
     this.swap(config);
     if (this.collect) this.notifier.start();
   }
@@ -114,6 +134,7 @@ export class Runtime {
   reload(): void {
     const config = loadConfig(this.merged());
     this.configError = undefined;
+    this.accessLost = false;
     this.swap(config);
     log.info('Einstellungen übernommen', { pve: config.pve.map((p) => p.id), pbs: config.pbs.map((p) => p.id) });
   }
@@ -173,7 +194,7 @@ export class Runtime {
     const service = new Service(config, collector);
     const themes = new Themes(join(this.staticDir, 'themes'), config.themesDir, config.theme, Date.now, join(config.dataDir, 'themes'));
     const oidc = config.auth.oidc && this.oidcFactory ? this.oidcFactory(config.auth.oidc) : undefined;
-    const auth = new Auth(config, this.store, this.key, { fails: this.fails, ...(oidc ? { oidc } : {}) });
+    const auth = new Auth(config, this.store, this.key, { fails: this.fails, accessLost: () => this.accessLost, ...(oidc ? { oidc } : {}) });
     const app = createApp(config, service, this.staticDir, themes, auth, (a, clientIp) => {
       registerSettings(a, this, clientIp);
       registerPublic(a, this);
