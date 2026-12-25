@@ -2,6 +2,7 @@
   import Brand from '../components/Brand.svelte';
   import Icon from '../components/Icon.svelte';
   import { sendJson } from '../lib/api.ts';
+  import { docUrl } from '../lib/docs.ts';
   import { auth, loadMe } from '../lib/state.svelte.ts';
 
   let username = $state('');
@@ -28,7 +29,7 @@
 <main class="login">
   <div class="card box">
     <Brand />
-    <h1>Anmelden</h1>
+    <h1>{auth.me?.mode === 'locked' ? 'Zugriff gesperrt' : 'Anmelden'}</h1>
     {#if error}<p class="err" role="alert"><Icon name="error" /> {error}</p>{/if}
 
     {#if auth.me?.methods.oidc}
@@ -52,7 +53,10 @@
       </form>
     {/if}
 
-    {#if !auth.me?.methods.local && !auth.me?.methods.oidc}
+    {#if auth.me?.mode === 'locked'}
+      <p class="muted">Die gespeicherten Einstellungen sind unbrauchbar. Damit niemand ohne Anmeldung hineinkommt, bleibt der Monitor zu, bis sie auf dem Server repariert sind.</p>
+      <a href={docUrl('troubleshooting.md#zugriff-gesperrt')} target="_blank" rel="noopener noreferrer">Anleitung</a>
+    {:else if !auth.me?.methods.local && !auth.me?.methods.oidc}
       <p class="muted">Keine Anmeldeart verfügbar. Bitte den Betreiber fragen.</p>
     {/if}
   </div>

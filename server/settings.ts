@@ -7,7 +7,7 @@
 // Read with a short cache, so a change from the CLI applies within a second.
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { log } from './log.ts';
 
@@ -104,7 +104,7 @@ export function parseSettings(raw: unknown): Settings {
 export class SettingsStore {
   readonly file: string;
   readonly dir: string;
-  private cache: { at: number; mtime: number; value: Settings } | undefined;
+  private cache: { at: number; mtime: number; value: Settings; broken: boolean } | undefined;
   private readonly now: () => number;
   private key: Buffer | undefined;
   private readonly keySecret: string | undefined;
@@ -121,31 +121,50 @@ export class SettingsStore {
     const t = this.now();
     if (this.cache && t - this.cache.at < 1000) return this.cache.value;
     let mtime = 0;
+    let broken = false;
     try {
       mtime = statSync(this.file).mtimeMs;
-    } catch {
-      /* no file yet: defaults */
+    } catch (e) {
+      // no file yet: defaults; any other error: the file may exist, see broken()
+      broken = (e as NodeJS.ErrnoException).code !== 'ENOENT';
     }
-    if (this.cache && this.cache.mtime === mtime) {
+    if (this.cache && this.cache.mtime === mtime && this.cache.broken === broken) {
       this.cache.at = t;
       return this.cache.value;
     }
     let value = empty();
     if (mtime) {
       try {
-        value = parseSettings(JSON.parse(readFileSync(this.file, 'utf8')));
+        const raw = JSON.parse(readFileSync(this.file, 'utf8')) as unknown;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('kein JSON-Objekt');
+        value = parseSettings(raw);
       } catch (e) {
-        log.warn('settings.json unlesbar, nutze Standardwerte', { error: String(e) });
+        broken = true;
+        // no parser message: it can quote parts of the file
+        log.error('settings.json unlesbar, nutze Standardwerte', { error: e instanceof SyntaxError ? 'kein gültiges JSON' : String(e) });
       }
     }
-    this.cache = { at: t, mtime, value };
+    this.cache = { at: t, mtime, value, broken };
     return value;
   }
 
-  /** Writes atomically (mode 600). Throws if DATA_DIR is not writable. */
+  /**
+   * settings.json exists but cannot be read, so users and access rules are
+   * unknown. Must never be treated like a fresh installation.
+   */
+  broken(): boolean {
+    this.get();
+    return this.cache?.broken ?? false;
+  }
+
+  /** Writes atomically (mode 600). Throws if DATA_DIR is not writable. An unreadable file is kept as settings.json.defekt. */
   set(patch: Partial<Settings>): Settings {
     const value: Settings = { ...this.get(), ...patch };
     mkdirSync(this.dir, { recursive: true });
+    if (this.broken()) {
+      copyFileSync(this.file, `${this.file}.defekt`);
+      chmodSync(`${this.file}.defekt`, 0o600);
+    }
     const tmp = `${this.file}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
     renameSync(tmp, this.file);

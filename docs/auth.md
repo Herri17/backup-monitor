@@ -1,7 +1,7 @@
 # Anmeldung und Zugriff
 
 Der PBS Monitor zeigt Infrastruktur-Details (Gäste, Jobs, Datastores, Logs).
-Er ist deshalb **nie ohne Anmeldung** erreichbar. Er kennt vier Betriebsarten:
+Er ist deshalb **nie ohne Anmeldung** erreichbar. Er kennt diese Betriebsarten:
 
 | Betriebsart | Wann | Wer darf was |
 |---|---|---|
@@ -9,6 +9,7 @@ Er ist deshalb **nie ohne Anmeldung** erreichbar. Er kennt vier Betriebsarten:
 | **Reverse Proxy** | keine eigene Anmeldung, `TRUSTED_PROXIES` gesetzt | Nur der Proxy (mit eigenem Login, z. B. Forward Auth) darf zugreifen. Jeder, der durch den Proxy kommt, ist Admin |
 | **Ersteinrichtung** | frische Installation: nichts davon eingerichtet | Nur die Einrichtungsseite, nur aus dem lokalen Netz |
 | **Demo** | `MOCK=1` ohne Anmeldung | alles, mit Beispieldaten |
+| **Gesperrt** | gespeicherte Einstellungen unbrauchbar, kein lokaler Benutzer übrig | niemand ohne gültigen API-Token, bis sie [auf dem Server repariert](troubleshooting.md#zugriff-gesperrt) sind |
 
 Alle Einstellungen dieser Seite gehen in der Oberfläche unter **Einstellungen →
 Zugriff & Anmeldung** bzw. **Benutzer**, oder als Umgebungsvariable (die dann
@@ -42,6 +43,7 @@ Passwort unter **Mein Konto**.
 - Passwörter mindestens 12 Zeichen, gespeichert als scrypt-Hash in
   `/data/settings.json`.
 - Nach 10 Fehlversuchen von einer IP ist die Anmeldung 15 Minuten gesperrt.
+  Falsche API-Tokens werden getrennt gezählt.
 - Ein neues Passwort, eine geänderte Rolle oder ein gelöschtes Konto wirken
   sofort, auch auf bestehende Sitzungen.
 - Es bleibt immer mindestens ein Admin. Das eigene Konto und die eigene
@@ -118,7 +120,9 @@ niemand aussperren.
 
 - **Erlaubte Quell-IPs** (`TRUSTED_PROXIES`) auf die IP des Proxys setzen. Dann
   nimmt der Monitor nur Anfragen vom Proxy (und Loopback) an, und die Sperre nach
-  Fehlversuchen zählt pro Client-IP aus `X-Forwarded-For`.
+  Fehlversuchen zählt pro Client-IP aus `X-Forwarded-For`. Gelesen wird von
+  rechts bis zur ersten Adresse, die kein erlaubter Proxy ist. Bei mehreren
+  Proxys hintereinander deshalb alle eintragen.
 - Beim Speichern prüft der Monitor, dass die eigene Verbindung weiter erlaubt
   ist. Eine Liste, die einen selbst aussperrt, wird abgelehnt.
 - **Ohne eigene Anmeldung** übernimmt der Proxy den Login. Jeder, der durch ihn
@@ -132,12 +136,13 @@ niemand aussperren.
 
 - Signiertes Cookie (HMAC-SHA256), `HttpOnly`, `SameSite=Lax`, bei `https` mit
   `Secure` und Präfix `__Host-`. Auf dem Server wird nichts gespeichert.
-- Gültigkeit „Anmeldung gültig (Tage)“ (`SESSION_DAYS`, Standard 7), wird bei
-  Nutzung verlängert.
+- Gültigkeit „Anmeldung gültig (Tage)“ (`SESSION_DAYS`, Standard 7). Lokale
+  Sitzungen verlängern sich bei Nutzung, OIDC-Sitzungen nicht: Danach prüft der
+  Anbieter Konto und Gruppen neu.
 - Schlüssel: `SESSION_SECRET` (mindestens 32 Zeichen, nur als Variable) oder
   automatisch erzeugt in `/data/session.key`. Neuer Schlüssel = alle sind abgemeldet.
 - Ändernde Anfragen nur von derselben Herkunft (`Origin`/`Sec-Fetch-Site`) und
   nur als JSON bzw. ZIP. Ein fremdes Formular kann also nichts auslösen, auch
   nicht im Proxy-Betrieb.
 - Wird ein OIDC-Benutzer beim Anbieter gesperrt, bleibt seine Sitzung bis zum
-  Ablauf gültig. Sofort alle abmelden: `/data/session.key` löschen und neu starten.
+  Ablauf gültig, höchstens also `SESSION_DAYS` nach der letzten Anmeldung. Sofort alle abmelden: `/data/session.key` löschen und neu starten.

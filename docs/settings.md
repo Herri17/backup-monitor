@@ -25,6 +25,7 @@ Je Instanz: eine ID (intern, a-z 0-9 - _), ein Anzeigename, Endpunkte, Token-ID 
 - **Fingerprint:** SHA-256 des Zertifikats. Mit „Abrufen“ holt der Monitor ihn vom Server, bitte mit dem Wert im Proxmox-Dashboard vergleichen. Leer = Prüfung gegen die System-CAs (für Zertifikate von Let's Encrypt o. ä.).
 - **Tokens:** nur Leserechte. Anleitung: [proxmox.md](proxmox.md).
 - „Verbindung testen“ ruft `/version` auf jedem Endpunkt ab.
+- Ändern sich Adresse oder Fingerprint, das Token-Secret erneut eingeben. So lässt sich ein gespeichertes Secret nicht an einen anderen Server schicken. Dasselbe gilt für das OIDC-Client-Secret bei einer neuen Issuer-URL. Kommt das Client-Secret aus der Umgebung, auch `OIDC_ISSUER` dort setzen.
 
 Variablen: `PVE_INSTANCES`, `PVE_<ID>_LABEL`, `PVE_<ID>_ENDPOINTS`, `PVE_<ID>_FINGERPRINTS`, `PVE_<ID>_TOKEN_ID`, `PVE_<ID>_TOKEN_SECRET`, für PBS entsprechend mit `PBS_` und `ENDPOINT`/`FINGERPRINT` in der Einzahl.
 
@@ -42,7 +43,7 @@ Ohne eigene Anmeldung gilt jeder, der über diese IPs kommt, als Admin (Betriebs
 
 ### Anmeldung gültig
 
-(`SESSION_DAYS`, Standard 7) So lange bleibt man angemeldet. Nach der Hälfte der Zeit verlängert sich die Sitzung bei jeder Nutzung.
+(`SESSION_DAYS`, Standard 7) So lange bleibt man angemeldet. Nach der Hälfte der Zeit verlängert sich die Sitzung bei Nutzung, außer bei OIDC: Dort ist nach Ablauf eine neue Anmeldung beim Anbieter nötig.
 
 ### Cookie nur über https
 
@@ -168,4 +169,6 @@ gesperrt.
 `<ID>` wird großgeschrieben, `-` wird zu `_`. Sind die gespeicherten
 Einstellungen beim Start ungültig (z. B. nach einer Änderung an den Variablen),
 startet der Monitor nur mit den Variablen und zeigt den Fehler in den
-Einstellungen an.
+Einstellungen an. Gehen dabei gespeicherte Zugriffsregeln verloren (OIDC,
+erlaubte Quell-IPs), können sich nur noch lokale Benutzer anmelden. Gibt es
+keine, bleibt der Monitor [gesperrt](troubleshooting.md#zugriff-gesperrt).

@@ -138,6 +138,12 @@ function text(v: unknown, name: string, max: number): string {
   return v.trim();
 }
 
+/** Where an e-mail channel sends its password (defaults as in deliver.ts). */
+function smtpTarget(c: Record<string, string>): string {
+  const security = c.security ?? 'starttls';
+  return [c.host, c.port || (security === 'tls' ? '465' : '587'), security].join('|');
+}
+
 /** Checks one channel; returns it with plain secrets (existing ones from `old`). */
 export function checkChannel(store: SettingsStore, input: NotifyChannelInput, old: StoredChannel | undefined): Channel {
   const name = text(input.name, 'Name', 60);
@@ -169,6 +175,11 @@ export function checkChannel(store: SettingsStore, input: NotifyChannelInput, ol
     if (f.kind === 'number' && v && !/^\d{1,5}$/.test(v)) throw new NotifyConfigError(`${name}: ${f.label} muss eine Zahl sein`);
     if (v) config[f.key] = v;
   }
+  // Stored secrets only go where they already went; a new target needs them again.
+  const kept = (key: string) => Boolean(secrets[key]) && input.secrets?.[key] === undefined;
+  if (old && input.type === 'email' && kept('password') && smtpTarget(config) !== smtpTarget(old.config)) {
+    throw new NotifyConfigError(`${name}: SMTP-Server, Port oder Verschlüsselung geändert, bitte das Passwort erneut eingeben`);
+  }
   if (input.type === 'webhook') {
     let url: URL;
     try {
@@ -177,6 +188,12 @@ export function checkChannel(store: SettingsStore, input: NotifyChannelInput, ol
       throw new NotifyConfigError(`${name}: URL ungültig`);
     }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new NotifyConfigError(`${name}: URL muss mit http:// oder https:// beginnen`);
+    if (old && kept('headers')) {
+      const before = decryptChannel(store, old).secrets.url;
+      if (!before || !URL.canParse(before) || new URL(before).origin !== url.origin) {
+        throw new NotifyConfigError(`${name}: Ziel der URL geändert, bitte die zusätzlichen Header erneut eingeben oder entfernen`);
+      }
+    }
     for (const line of (secrets.headers ?? '').split('\n').map((l) => l.trim()).filter(Boolean)) {
       if (!/^[A-Za-z0-9-]{1,64}:\s*\S/.test(line)) throw new NotifyConfigError(`${name}: Header-Zeile „${line.split(':')[0]}“ ungültig (Name: Wert)`);
     }

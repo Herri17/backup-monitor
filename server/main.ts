@@ -48,9 +48,13 @@ function main(): void {
           proxy: 'keine (Reverse Proxy)',
           setup: 'Ersteinrichtung ausstehend',
           open: 'keine (Demo)',
+          locked: 'gesperrt',
         }[auth.mode()] || 'keine',
       settings: store.writable() ? store.file : `${dataDir} nicht beschreibbar (Einstellungen nur per Umgebung)`,
     });
+    if (auth.mode() === 'locked') {
+      log.error('Zugriff gesperrt: Die gespeicherten Einstellungen sind unbrauchbar. Wiederherstellen oder Admin per CLI anlegen, siehe docs/troubleshooting.md');
+    }
     if (auth.mode() === 'setup') {
       log.warn(`Ersteinrichtung: Monitor im Browser öffnen und den ersten Admin anlegen (nur aus dem lokalen Netz möglich).`);
     }

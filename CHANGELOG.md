@@ -1,5 +1,30 @@
 # Änderungen
 
+## Unveröffentlicht
+
+**Sicherheit.** Bitte nach dem nächsten Release aktualisieren, vor allem mit
+eigener Anmeldung (lokal oder OIDC).
+
+- **Unbrauchbare Einstellungen:** Ist `settings.json` nicht lesbar oder gehen
+  beim Start gespeicherte Zugriffsregeln verloren (z. B. `settings.key`
+  fehlt), bleibt der Monitor gesperrt, statt in die Ersteinrichtung oder den
+  Betrieb hinter einem Proxy zurückzufallen. Lokale Benutzer können sich
+  weiter anmelden. Doku: `docs/troubleshooting.md#zugriff-gesperrt`.
+- **Anmeldesperre:** zählt auch gleichzeitige Versuche. Die Client-IP kommt
+  aus dem Teil von `X-Forwarded-For`, den der Proxy selbst angehängt hat.
+  Mehrere Proxys hintereinander alle in `TRUSTED_PROXIES` eintragen.
+- **Falsche API-Tokens** sperren nicht mehr die Anmeldung mit Passwort.
+- **OIDC-Sitzungen** enden nach „Anmeldung gültig“ und verlängern sich nicht
+  mehr bei Nutzung. Gruppen und Sperren beim Anbieter wirken so spätestens
+  dann.
+- **Gespeicherte Secrets** gelten nur für ihr Ziel: Wer Adresse oder
+  Fingerprint einer Proxmox-Instanz, die Issuer-URL, den SMTP-Server oder den
+  Server eines Webhooks mit eigenen Headern ändert, gibt das Secret erneut ein.
+  Gilt auch für „Verbindung testen“ und die API. Kommt das OIDC-Client-Secret
+  aus der Umgebung, lässt sich die Issuer-URL nur noch dort ändern.
+- **Größe von Anfragen** an die API auf 1 MB begrenzt (Designs weiter 2 MB).
+- **Ersteinrichtung:** Bei zwei gleichzeitigen Anfragen entsteht nur ein Admin.
+
 ## v3.3.0 (2026-12-20)
 
 - **Backups ohne PBS:** Gehen alle Jobs eines Gasts per vzdump auf einen

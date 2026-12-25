@@ -24,7 +24,7 @@ Einstellungen → API → „Neuer Token“.
 - Optional mit Ablaufdatum. „Zuletzt benutzt“ wird höchstens stündlich gespeichert.
 - Widerrufen wirkt sofort.
 - Tokens und Benutzer lassen sich **nicht** per Token verwalten, nur im Browser.
-- Falsche Tokens zählen wie falsche Passwörter: nach 10 Fehlversuchen in 15 Minuten antwortet der Monitor mit `429`.
+- Nach 10 falschen Tokens von einer IP in 15 Minuten antwortet der Monitor mit `429`. Gültige Tokens und die Anmeldung mit Passwort gehen weiter.
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" https://monitor.example.com/api/v1/summary
@@ -46,8 +46,10 @@ Je nach Netz ist dafür eine Firewall-Regel vom Client zum Container (Port 8080)
 | 401 | Token fehlt, falsch oder abgelaufen |
 | 403 | Nicht erlaubt: Lese-Token bei Änderung, Token-Verwaltung per Token, direkter Zugriff ohne Token |
 | 404 | Unbekannt (Gast, Task, Snapshot) |
+| 413 | Anfrage größer als 1 MB (Design-Upload: 2 MB) |
 | 429 | Zu viele Fehlversuche, siehe `Retry-After` |
 | 502 | PVE/PBS hat nicht geantwortet (nur bei Logs und Notizen, die live abgefragt werden) |
+| 503 | Monitor [gesperrt](troubleshooting.md#zugriff-gesperrt), gespeicherte Einstellungen unbrauchbar |
 
 Fehler kommen immer als `{"error": "Text"}`.
 
@@ -212,9 +214,9 @@ Nur mit Token „Lesen und Ändern“ (oder als Admin im Browser).
 | `POST /api/v1/refresh` | ruft sofort alles neu von PVE/PBS ab, antwortet `202` |
 | `POST /api/v1/notifications/test` | Body `{"id": "<kanal-id>"}`: Testnachricht über einen gespeicherten Kanal |
 | `GET /api/v1/notifications` | Kanäle (ohne Secrets), Regeln, Texte |
-| `PUT /api/v1/notifications` | speichert Kanäle, Regeln, Texte (Format wie `GET`, Secrets: fehlt = behalten, `""` = löschen) |
+| `PUT /api/v1/notifications` | speichert Kanäle, Regeln, Texte (Format wie `GET`, Secrets: fehlt = behalten, `""` = löschen; bei neuem Ziel mitschicken) |
 | `GET /api/v1/settings` | alle Einstellungen (Secrets nur als „gesetzt“) |
-| `PUT /api/v1/settings` | `{"values": {"STALE_HOURS": "30"}}`, wirkt ohne Neustart |
+| `PUT /api/v1/settings` | `{"values": {"STALE_HOURS": "30"}}`, wirkt ohne Neustart. Ändert sich das Ziel eines gespeicherten Secrets (Adresse, Fingerprint, Issuer), das Secret mitschicken, sonst `400` |
 | `POST /api/v1/settings/test` | Verbindung zu PVE/PBS testen |
 
 `POST` braucht `Content-Type: application/json` (oder keinen Body).
