@@ -6,7 +6,7 @@
   import StatusBadge from '../components/StatusBadge.svelte';
   import When from '../components/When.svelte';
   import { getJson } from '../lib/api.ts';
-  import { date, duration } from '../lib/format.ts';
+  import { date, duration } from '../lib/format.svelte.ts';
   import { KIND_LABEL, STATE_LABEL } from '../lib/labels.ts';
   import { clock, jobs, route } from '../lib/state.svelte.ts';
 

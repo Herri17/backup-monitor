@@ -3,7 +3,7 @@
   import type { ApiTokenCreated, ApiTokenInfo, ApiTokensResponse } from '../../../../shared/types.ts';
   import { getJson, sendJson } from '../../lib/api.ts';
   import { confirmAction } from '../../lib/confirm.svelte.ts';
-  import { dateTime } from '../../lib/format.ts';
+  import { dateTime } from '../../lib/format.svelte.ts';
   import Icon from '../Icon.svelte';
 
   let { disabled = false }: { disabled?: boolean } = $props();

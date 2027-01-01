@@ -4,7 +4,7 @@
   import JobTable from '../components/JobTable.svelte';
   import { openLog } from '../components/LogDialog.svelte';
   import Progress from '../components/Progress.svelte';
-  import { bytes, dateTime, duration, percent } from '../lib/format.ts';
+  import { bytes, dateTime, duration, percent } from '../lib/format.svelte.ts';
   import { KIND_LABEL, KIND_ORDER, KIND_SECTION } from '../lib/labels.ts';
   import { clock, jobs, navigate, pbsLabels, status } from '../lib/state.svelte.ts';
 

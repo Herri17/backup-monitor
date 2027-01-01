@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Job, JobRun, RunState } from '../../../shared/types.ts';
-  import { duration } from '../lib/format.ts';
+  import { duration } from '../lib/format.svelte.ts';
   import { KIND_LABEL } from '../lib/labels.ts';
   import { navigate } from '../lib/state.svelte.ts';
   import Icon from './Icon.svelte';

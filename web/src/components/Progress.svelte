@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Progress } from '../../../shared/types.ts';
-  import { percent } from '../lib/format.ts';
+  import { percent } from '../lib/format.svelte.ts';
 
   let { progress, tone = 'run' }: { progress: Progress | undefined; tone?: 'run' | 'ok' | 'warn' | 'err' | 'neutral' } = $props();
   const fraction = $derived(Math.max(0, Math.min(1, progress?.fraction ?? 0)));

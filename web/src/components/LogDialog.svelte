@@ -12,7 +12,7 @@
 <script lang="ts">
   import type { TaskLogResponse } from '../../../shared/types.ts';
   import { getJson } from '../lib/api.ts';
-  import { dateTime, duration } from '../lib/format.ts';
+  import { dateTime, duration } from '../lib/format.svelte.ts';
   import Icon from './Icon.svelte';
   import StatusBadge from './StatusBadge.svelte';
 

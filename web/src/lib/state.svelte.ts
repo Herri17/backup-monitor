@@ -9,7 +9,7 @@ import type {
   ThemesResponse,
 } from '../../../shared/types.ts';
 import { getJson, onUnauthorized, sendJson } from './api.ts';
-import { setTimeZone } from './format.ts';
+import { setTimeZone } from './format.svelte.ts';
 
 // ---- clock (drives relative times) ----
 export const clock = $state({ now: Math.floor(Date.now() / 1000) });
