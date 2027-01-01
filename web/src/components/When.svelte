@@ -1,6 +1,6 @@
 <script lang="ts">
   // Absolute time (TT.MM.JJJJ HH:MM) with relative time below.
-  import { dateTime, relative } from '../lib/format.ts';
+  import { dateTime, relative } from '../lib/format.svelte.ts';
   import { clock } from '../lib/state.svelte.ts';
 
   let { t, empty = '–', inline = false }: { t: number | undefined; empty?: string; inline?: boolean } = $props();

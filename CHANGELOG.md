@@ -1,5 +1,11 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- **Zeitzone der Anzeige:** Nach dem Laden der Seite standen absolute Zeiten in
+  UTC statt in der eingestellten Zeitzone (`DISPLAY_TZ`), bis man die Ansicht
+  wechselte.
+
 ## v3.3.2 (2026-12-25)
 
 - **Backups ohne PBS:** Nach einem Neustart gilt ein Gast als „Unbekannt“,

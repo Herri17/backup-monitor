@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dateTime, time } from '../lib/format.ts';
+  import { dateTime, time } from '../lib/format.svelte.ts';
 
   // today: only the time, otherwise date and time
   const dateTimeShort = (t: number) => (dateTime(t).slice(0, 10) === dateTime(clock.now).slice(0, 10) ? time(t) : dateTime(t));

@@ -5,7 +5,7 @@
   import LogDialog from './components/LogDialog.svelte';
   import SourceBanner from './components/SourceBanner.svelte';
   import { SOURCE_LABEL } from './lib/labels.ts';
-  import { time } from './lib/format.ts';
+  import { time } from './lib/format.svelte.ts';
   import { applyScheme, auth, loadMe, logout, loadThemes, refresh, route, scheme, status, type SchemeChoice, type View } from './lib/state.svelte.ts';
   import Guests from './views/Guests.svelte';
   import Login from './views/Login.svelte';

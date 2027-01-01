@@ -1,19 +1,20 @@
 // German formatting: TT.MM.JJJJ HH:MM, relative times like "in 3 h".
 
-// Replaced by displayTimeZone from /api/status on the first refresh.
-let timeZone = 'UTC';
+// Replaced by displayTimeZone from /api/status on the first refresh. Reactive, so
+// times rendered before that are formatted again.
+let timeZone = $state('UTC');
 
 export function setTimeZone(tz: string): void {
   timeZone = tz;
-  formatters.clear();
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 function fmt(key: string, opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-  let f = formatters.get(key);
+  const id = `${timeZone}|${key}`;
+  let f = formatters.get(id);
   if (!f) {
     f = new Intl.DateTimeFormat('de-DE', { timeZone, ...opts });
-    formatters.set(key, f);
+    formatters.set(id, f);
   }
   return f;
 }

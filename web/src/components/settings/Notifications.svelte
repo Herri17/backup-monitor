@@ -19,7 +19,7 @@
   import { JOB_KINDS, type JobKind } from '../../../../shared/types.ts';
   import { getJson, sendJson } from '../../lib/api.ts';
   import { confirmAction } from '../../lib/confirm.svelte.ts';
-  import { dateTime } from '../../lib/format.ts';
+  import { dateTime } from '../../lib/format.svelte.ts';
   import { docUrl } from '../../lib/docs.ts';
   import Icon, { type IconName } from '../Icon.svelte';
 

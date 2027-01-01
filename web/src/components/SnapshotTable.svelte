@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { NotesResponse, Snapshot } from '../../../shared/types.ts';
   import { getJson } from '../lib/api.ts';
-  import { bytes } from '../lib/format.ts';
+  import { bytes } from '../lib/format.svelte.ts';
   import { locationLabel } from '../lib/labels.ts';
   import { pbsLabels } from '../lib/state.svelte.ts';
   import Icon from './Icon.svelte';
