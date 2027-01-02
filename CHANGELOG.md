@@ -1,6 +1,6 @@
 # Änderungen
 
-## Unveröffentlicht
+## v3.3.3 (2027-01-02)
 
 - **Zeitzone der Anzeige:** Nach dem Laden der Seite standen absolute Zeiten in
   UTC statt in der eingestellten Zeitzone (`DISPLAY_TZ`), bis man die Ansicht

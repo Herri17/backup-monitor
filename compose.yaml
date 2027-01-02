@@ -5,7 +5,7 @@ name: backup-monitor
 services:
   backup-monitor:
     container_name: backup-monitor
-    image: ghcr.io/herri17/backup-monitor:v3.3.2
+    image: ghcr.io/herri17/backup-monitor:v3.3.3
     restart: unless-stopped
     env_file:
       - path: .env
